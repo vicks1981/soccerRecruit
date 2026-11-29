@@ -11,6 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import { OutreachLog, OutreachStatus } from '../types/recruiting';
+import { IS_DEMO_MODE } from '../utils/demoMode';
 
 interface OutreachTrackerTabProps {
   logs: OutreachLog[];
@@ -90,7 +91,9 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'zach-vickers-2029-outreach-logs.csv';
+    link.download = IS_DEMO_MODE
+      ? 'demo-2029-outreach-logs.csv'
+      : 'zach-vickers-2029-outreach-logs.csv';
     link.click();
     URL.revokeObjectURL(url);
   };

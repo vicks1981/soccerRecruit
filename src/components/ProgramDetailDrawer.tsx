@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { SoccerProgram } from '../types/program';
 import { IdCamp, OutreachLog } from '../types/recruiting';
+import { IS_DEMO_MODE } from '../utils/demoMode';
 
 interface ProgramDetailDrawerProps {
   program: SoccerProgram | null;
@@ -101,7 +102,8 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
                   <span className="text-xs text-slate-400">&bull;</span>
                   <span className="flex items-center gap-1 text-xs text-emerald-300">
                     <Clock className="h-3.5 w-3.5" />
-                    {program.estimatedDriveHoursFromDelco}h from Delco
+                    {program.estimatedDriveHoursFromDelco}h from{' '}
+                    {IS_DEMO_MODE ? 'Philly' : 'Delco'}
                   </span>
                 </>
               )}

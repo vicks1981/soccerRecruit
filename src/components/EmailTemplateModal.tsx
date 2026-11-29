@@ -10,6 +10,7 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { GK_EMAIL_TEMPLATES } from '../data/emailTemplates';
+import { IS_DEMO_MODE } from '../utils/demoMode';
 import { SoccerProgram } from '../types/program';
 import {
   AthleteProfile,
@@ -172,7 +173,21 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
         .replace(/\[Player Email\]/g, athleteProfile.playerEmail)
         .replace(/\[NCAA ID\]/g, athleteProfile.ncaaId)
         .replace(/\[Highlight Link\]/g, athleteProfile.highlightLink)
-        .replace(/\[Full Game Link\]/g, athleteProfile.fullGameLink);
+        .replace(/\[Full Game Link\]/g, athleteProfile.fullGameLink)
+        .replace(
+          /Delco \/ Suburban Philadelphia, PA/g,
+          IS_DEMO_MODE
+            ? 'Suburban Philadelphia, PA'
+            : 'Delco / Suburban Philadelphia, PA'
+        )
+        .replace(
+          /\(Delco, PA\)/g,
+          IS_DEMO_MODE ? '(Philadelphia, PA)' : '(Delco, PA)'
+        )
+        .replace(
+          /Delaware County, PA/g,
+          IS_DEMO_MODE ? 'Greater Philadelphia, PA' : 'Delaware County, PA'
+        );
 
     setSubjectLine(applyTokens(selectedTemplate.subject));
     setBodyText(applyTokens(selectedTemplate.body));

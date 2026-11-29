@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ClassNeedScore, Division, SoccerProgram } from '../types/program';
 import { SortField } from './FilterBar';
+import { IS_DEMO_MODE } from '../utils/demoMode';
 
 interface ProgramTableProps {
   programs: SoccerProgram[];
@@ -91,7 +92,11 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                   <button
                     type="button"
                     onClick={() => onSortColumn('driveTime')}
-                    title="Sort by Drive Time from Delco"
+                    title={
+                      IS_DEMO_MODE
+                        ? 'Sort by Drive Time from Philadelphia'
+                        : 'Sort by Drive Time from Delco'
+                    }
                     className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold normal-case ${
                       sortBy === 'driveTime'
                         ? 'bg-[#1E3A8A] text-white'

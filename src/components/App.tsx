@@ -31,18 +31,22 @@ import { ProgramDetailDrawer } from './ProgramDetailDrawer';
 import { IdCampTab } from './IdCampTab';
 import { OutreachTrackerTab } from './OutreachTrackerTab';
 import { EmailTemplateModal, getLocalIsoDate } from './EmailTemplateModal';
+import { IS_DEMO_MODE } from '../utils/demoMode';
 
 type MainWorkspaceTab = 'programs' | 'camps' | 'outreach';
 
+const STORAGE_PREFIX = IS_DEMO_MODE ? 'demo_' : '';
 const STORAGE_KEYS = {
-  CAMPS: 'recruiting2029_camps_v1',
-  BUDGET: 'recruiting2029_camp_budget_v1',
-  OUTREACH: 'recruiting2029_outreach_logs_v1',
-  NOTES: 'recruiting2029_program_notes_v1',
-  PROFILE: 'recruiting2029_athlete_profile_v1',
-  FAVORITES: 'recruiting2029_favorite_programs_v1',
-  SHOWCASE: 'recruiting2029_showcase_schedule_v1',
+  CAMPS: `${STORAGE_PREFIX}recruiting2029_camps_v1`,
+  BUDGET: `${STORAGE_PREFIX}recruiting2029_camp_budget_v1`,
+  OUTREACH: `${STORAGE_PREFIX}recruiting2029_outreach_logs_v1`,
+  NOTES: `${STORAGE_PREFIX}recruiting2029_program_notes_v1`,
+  PROFILE: `${STORAGE_PREFIX}recruiting2029_athlete_profile_v1`,
+  FAVORITES: `${STORAGE_PREFIX}recruiting2029_favorite_programs_v1`,
+  SHOWCASE: `${STORAGE_PREFIX}recruiting2029_showcase_schedule_v1`,
 };
+
+const getStore = (): Storage => (IS_DEMO_MODE ? sessionStorage : localStorage);
 
 const DEFAULT_FILTERS: FilterState = {
   searchQuery: '',
@@ -55,20 +59,35 @@ const DEFAULT_FILTERS: FilterState = {
   sortAsc: true,
 };
 
-const DEFAULT_ATHLETE_PROFILE: AthleteProfile = {
-  playerName: 'Zach Vickers',
-  clubName: 'Delaware FC',
-  jerseyNumber: '1',
-  gpa: '3.95',
-  height: "6'2\"",
-  weight: '180',
-  highSchool: 'Strath Haven / Delco High School',
-  playerPhone: '(610) 555-0129',
-  playerEmail: 'gk2029@example.com',
-  ncaaId: '2509876543',
-  highlightLink: 'https://hudl.com/v/2029-gk-highlights',
-  fullGameLink: 'https://veo.co/matches/2029-ecnl-full-half',
-};
+const DEFAULT_ATHLETE_PROFILE: AthleteProfile = IS_DEMO_MODE
+  ? {
+      playerName: 'Alex Mercer',
+      clubName: 'Mid-Atlantic FC',
+      jerseyNumber: '1',
+      gpa: '3.92',
+      height: "6'2\"",
+      weight: '180',
+      highSchool: 'Suburban Philadelphia HS',
+      playerPhone: '(215) 555-0148',
+      playerEmail: 'alex.mercer2029@example.com',
+      ncaaId: '2500001234',
+      highlightLink: 'https://hudl.com/v/2029-gk-demo-highlights',
+      fullGameLink: 'https://veo.co/matches/2029-ecnl-demo-half',
+    }
+  : {
+      playerName: 'Zach Vickers',
+      clubName: 'Delaware FC',
+      jerseyNumber: '1',
+      gpa: '3.95',
+      height: "6'2\"",
+      weight: '180',
+      highSchool: 'Strath Haven / Delco High School',
+      playerPhone: '(610) 555-0129',
+      playerEmail: 'gk2029@example.com',
+      ncaaId: '2509876543',
+      highlightLink: 'https://hudl.com/v/2029-gk-highlights',
+      fullGameLink: 'https://veo.co/matches/2029-ecnl-full-half',
+    };
 
 const DEFAULT_SHOWCASE_SCHEDULE: ShowcaseSchedule = {
   eventName: 'ECNL Boys Regional Showcase',
@@ -106,8 +125,9 @@ const INITIAL_OUTREACH_LOGS: OutreachLog[] = [
     category: 'ID Camp Inquiry',
     status: 'Pre-Contact Logged',
     isPreContactRule: true,
-    subjectLine:
-      "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Zach Vickers (2029 GK)",
+    subjectLine: IS_DEMO_MODE
+      ? "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Alex Mercer (2029 GK)"
+      : "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Zach Vickers (2029 GK)",
     bodyText:
       'Inquired about goalkeeper-specific training session logistics and video recording availability prior to registering for the Villanova Prospect ID Camp.',
   },
@@ -122,10 +142,12 @@ const INITIAL_OUTREACH_LOGS: OutreachLog[] = [
     category: 'Showcase Schedule',
     status: 'Sent',
     isPreContactRule: false,
-    subjectLine:
-      'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Zach Vickers',
-    bodyText:
-      'Shared upcoming Delaware FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.',
+    subjectLine: IS_DEMO_MODE
+      ? 'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Alex Mercer'
+      : 'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Zach Vickers',
+    bodyText: IS_DEMO_MODE
+      ? 'Shared upcoming Mid-Atlantic FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.'
+      : 'Shared upcoming Delaware FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.',
   },
 ];
 
@@ -166,13 +188,20 @@ export const App: React.FC = () => {
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
   const [lanSyncStatus, setLanSyncStatus] = useState<
     'connecting' | 'synced' | 'local-only'
-  >('connecting');
+  >(IS_DEMO_MODE ? 'local-only' : 'connecting');
   const hydratedFromServerRef = useRef(false);
+
+  useEffect(() => {
+    if (IS_DEMO_MODE) {
+      document.title =
+        'Class of 2029 ECNL GK Recruiting Dashboard (Interactive Demo)';
+    }
+  }, []);
 
   // Persisted State (merges any newly discovered SEED_ID_CAMPS automatically)
   const [camps, setCamps] = useState<IdCamp[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.CAMPS);
+      const saved = getStore().getItem(STORAGE_KEYS.CAMPS);
       if (!saved) return SEED_ID_CAMPS;
       return mergeCampsWithSeed(JSON.parse(saved));
     } catch {
@@ -182,7 +211,7 @@ export const App: React.FC = () => {
 
   const [campBudgetCeiling, setCampBudgetCeiling] = useState<number>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.BUDGET);
+      const saved = getStore().getItem(STORAGE_KEYS.BUDGET);
       return saved ? Number(saved) : 1200;
     } catch {
       return 1200;
@@ -191,9 +220,10 @@ export const App: React.FC = () => {
 
   const [outreachLogs, setOutreachLogs] = useState<OutreachLog[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.OUTREACH);
+      const saved = getStore().getItem(STORAGE_KEYS.OUTREACH);
       if (!saved) return INITIAL_OUTREACH_LOGS;
       const parsed: OutreachLog[] = JSON.parse(saved);
+      if (IS_DEMO_MODE) return parsed;
       return parsed.map((log) => ({
         ...log,
         subjectLine: log.subjectLine.replace(/Alex Vickers/g, 'Zach Vickers'),
@@ -208,7 +238,7 @@ export const App: React.FC = () => {
 
   const [customNotes, setCustomNotes] = useState<Record<string, string>>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.NOTES);
+      const saved = getStore().getItem(STORAGE_KEYS.NOTES);
       return saved ? JSON.parse(saved) : {};
     } catch {
       return {};
@@ -217,9 +247,10 @@ export const App: React.FC = () => {
 
   const [athleteProfile, setAthleteProfile] = useState<AthleteProfile>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.PROFILE);
+      const saved = getStore().getItem(STORAGE_KEYS.PROFILE);
       if (!saved) return DEFAULT_ATHLETE_PROFILE;
       const parsed: AthleteProfile = JSON.parse(saved);
+      if (IS_DEMO_MODE) return parsed;
       return {
         ...parsed,
         playerName:
@@ -237,7 +268,7 @@ export const App: React.FC = () => {
   const [showcaseSchedule, setShowcaseSchedule] = useState<ShowcaseSchedule>(
     () => {
       try {
-        const saved = localStorage.getItem(STORAGE_KEYS.SHOWCASE);
+        const saved = getStore().getItem(STORAGE_KEYS.SHOWCASE);
         return saved ? JSON.parse(saved) : DEFAULT_SHOWCASE_SCHEDULE;
       } catch {
         return DEFAULT_SHOWCASE_SCHEDULE;
@@ -247,8 +278,11 @@ export const App: React.FC = () => {
 
   const [favoriteProgramIds, setFavoriteProgramIds] = useState<string[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEYS.FAVORITES);
-      return saved ? JSON.parse(saved) : [];
+      const saved = getStore().getItem(STORAGE_KEYS.FAVORITES);
+      if (saved) return JSON.parse(saved);
+      return IS_DEMO_MODE
+        ? ['villanova', 'penn', 'haverford', 'swarthmore']
+        : [];
     } catch {
       return [];
     }
@@ -256,6 +290,7 @@ export const App: React.FC = () => {
 
   // 1. Hydrate from shared Vite LAN file endpoint (`/api/user-state` -> `data/user-state.json`)
   useEffect(() => {
+    if (IS_DEMO_MODE) return;
     let cancelled = false;
     fetch('/api/user-state')
       .then((res) => (res.ok ? res.json() : Promise.reject()))
@@ -287,23 +322,18 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // 2. Sync every state change to both `localStorage` and `POST /api/user-state` (`data/user-state.json`)
+  // 2. Sync every state change to storage (and LAN endpoint when not in demo mode)
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEYS.CAMPS, JSON.stringify(camps));
-    localStorage.setItem(STORAGE_KEYS.BUDGET, String(campBudgetCeiling));
-    localStorage.setItem(STORAGE_KEYS.OUTREACH, JSON.stringify(outreachLogs));
-    localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(customNotes));
-    localStorage.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(athleteProfile));
-    localStorage.setItem(
-      STORAGE_KEYS.SHOWCASE,
-      JSON.stringify(showcaseSchedule)
-    );
-    localStorage.setItem(
-      STORAGE_KEYS.FAVORITES,
-      JSON.stringify(favoriteProgramIds)
-    );
+    const store = getStore();
+    store.setItem(STORAGE_KEYS.CAMPS, JSON.stringify(camps));
+    store.setItem(STORAGE_KEYS.BUDGET, String(campBudgetCeiling));
+    store.setItem(STORAGE_KEYS.OUTREACH, JSON.stringify(outreachLogs));
+    store.setItem(STORAGE_KEYS.NOTES, JSON.stringify(customNotes));
+    store.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(athleteProfile));
+    store.setItem(STORAGE_KEYS.SHOWCASE, JSON.stringify(showcaseSchedule));
+    store.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favoriteProgramIds));
 
-    if (!hydratedFromServerRef.current) return;
+    if (IS_DEMO_MODE || !hydratedFromServerRef.current) return;
 
     fetch('/api/user-state', {
       method: 'POST',
@@ -532,7 +562,9 @@ export const App: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `zach-vickers-2029-recruiting-backup-${getLocalIsoDate()}.json`;
+    link.download = IS_DEMO_MODE
+      ? `demo-2029-recruiting-backup-${getLocalIsoDate()}.json`
+      : `zach-vickers-2029-recruiting-backup-${getLocalIsoDate()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -562,8 +594,44 @@ export const App: React.FC = () => {
     e.target.value = '';
   };
 
+  const handleResetDemo = () => {
+    Object.values(STORAGE_KEYS).forEach((k) => getStore().removeItem(k));
+    setCamps(SEED_ID_CAMPS);
+    setCampBudgetCeiling(1200);
+    setOutreachLogs(INITIAL_OUTREACH_LOGS);
+    setCustomNotes({});
+    setAthleteProfile(DEFAULT_ATHLETE_PROFILE);
+    setShowcaseSchedule(DEFAULT_SHOWCASE_SCHEDULE);
+    setFavoriteProgramIds(['villanova', 'penn', 'haverford', 'swarthmore']);
+    setFilters(DEFAULT_FILTERS);
+    setSelectedDivision('ALL');
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
+      {IS_DEMO_MODE && (
+        <div className="border-b border-emerald-500/30 bg-emerald-950 text-emerald-100">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:px-6 lg:px-8">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300 border border-emerald-400/30">
+                Interactive Demo
+              </span>
+              <span>
+                Exploring sample athlete profile (<strong>Alex Mercer</strong>) across all{' '}
+                {programs.length} audited NCAA programs. Changes stay in this browser tab.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              className="rounded-md border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              Reset Demo Data
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top Hero Banner */}
       <header className="border-b border-slate-800 bg-gradient-to-r from-slate-900 via-[#172554] to-[#1E3A8A] text-white">
         <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
@@ -581,7 +649,9 @@ export const App: React.FC = () => {
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-200 border border-emerald-400/30">
                     <MapPin className="h-3 w-3" />
-                    Delco, PA Base (PA &bull; NJ &bull; DE &bull; MD &bull; VA &bull; NC &bull; SC)
+                    {IS_DEMO_MODE
+                      ? 'Greater Philadelphia Base (PA • NJ • DE • MD • VA • NC • SC)'
+                      : 'Delco, PA Base (PA • NJ • DE • MD • VA • NC • SC)'}
                   </span>
                 </div>
                 <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -702,7 +772,9 @@ export const App: React.FC = () => {
               ) : (
                 <span className="inline-flex items-center gap-1.5 mr-1">
                   <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                  <span>Local Storage Active</span>
+                  <span>
+                    {IS_DEMO_MODE ? 'Demo Sandbox Active' : 'Local Storage Active'}
+                  </span>
                 </span>
               )}
               <button
