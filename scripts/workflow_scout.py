@@ -3,7 +3,7 @@ Antigravity `run_workflow` script to scout NCAA Men's Soccer rosters in parallel
 
 Run via the `run_workflow` tool:
     run_workflow(
-        ScriptPath="/Users/danvickers/projects/soccerRecruit/scripts/workflow_scout.py",
+        ScriptPath="scripts/workflow_scout.py",
         Description="Scout NCAA Men's Soccer goalkeeper rosters",
         Args={"division": "D1", "limit": 5}
     )

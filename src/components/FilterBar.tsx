@@ -10,7 +10,6 @@ import {
   ArrowUpDown,
 } from 'lucide-react';
 import { ClassNeedScore, StateCode } from '../types/program';
-import { IS_DEMO_MODE } from '../utils/demoMode';
 
 export type SortField =
   | 'favorites'
@@ -135,9 +134,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
           >
             <option value="favorites">Favorites First</option>
             <option value="needScore">2029 Need (High → Low)</option>
-            <option value="driveTime">
-              Drive from {IS_DEMO_MODE ? 'Philly' : 'Delco'} (Closest)
-            </option>
+            <option value="driveTime">Drive from Philly (Closest)</option>
             <option value="netPrice">Est. Net Price (Lowest)</option>
             <option value="schoolName">School Name (A → Z)</option>
           </select>
@@ -212,7 +209,7 @@ export const FilterBar: React.FC<FilterBarProps> = ({
             />
             <span className="flex items-center gap-1 whitespace-nowrap">
               <Clock className="h-3.5 w-3.5 text-slate-500" />
-              &le; 4h Drive from {IS_DEMO_MODE ? 'Philly' : 'Delco'}
+              &le; 4h Drive from Philly
             </span>
           </label>
 

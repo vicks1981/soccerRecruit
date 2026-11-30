@@ -93,7 +93,7 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
     link.href = url;
     link.download = IS_DEMO_MODE
       ? 'demo-2029-outreach-logs.csv'
-      : 'zach-vickers-2029-outreach-logs.csv';
+      : 'recruiting-2029-outreach-logs.csv';
     link.click();
     URL.revokeObjectURL(url);
   };

@@ -19,7 +19,7 @@ export const GK_EMAIL_TEMPLATES: GkEmailTemplate[] = [
 
 My name is [Player Name], a Class of 2029 Goalkeeper playing for [Club Name] ECNL (Jersey #[Number]). I am writing to share my upcoming match schedule for the [Showcase Event Name] in [City, State].
 
-I currently maintain a [GPA] GPA and reside in Delaware County, PA. I have been following the [University Name] men's soccer program closely and believe my physical frame ([Height], [Weight] lbs), shot-stopping abilities, and vocal organization out of the back align well with your system in the [Conference Name].
+I currently maintain a [GPA] GPA and reside in the Greater Philadelphia area. I have been following the [University Name] men's soccer program closely and believe my physical frame ([Height], [Weight] lbs), shot-stopping abilities, and vocal organization out of the back align well with your system in the [Conference Name].
 
 [Showcase Event Name] Match Schedule ([Location Name]):
 • Game 1: [Game 1 Date] at [Game 1 Time] vs. [Game 1 Opponent] (Field #[Game 1 Field])
@@ -37,7 +37,7 @@ Best regards,
 [Player Name]
 Class of 2029 Goalkeeper | [Club Name] ECNL (Jersey #[Number])
 Phone: [Player Phone] | Email: [Player Email]
-NCAA ID #: [NCAA ID] | City: Delco / Suburban Philadelphia, PA`,
+NCAA ID #: [NCAA ID] | Region: Greater Philadelphia, PA`,
   },
   {
     id: 'campInquiry',
@@ -69,10 +69,10 @@ NCAA ID #: [NCAA ID]`,
     id: 'introHighlight',
     name: 'Introductory Highlight Video & Roster Depth Fit',
     category: 'Introductory',
-    subject: '2029 ECNL Goalkeeper Video Intro - [Player Name] (Delco, PA)',
+    subject: '2029 ECNL Goalkeeper Video Intro - [Player Name] (Philadelphia, PA)',
     body: `Dear Coach [Coach Last Name],
 
-My name is [Player Name], a Class of 2029 Goalkeeper from Delaware County, PA, playing for [Club Name] ECNL.
+My name is [Player Name], a Class of 2029 Goalkeeper from the Greater Philadelphia area, playing for [Club Name] ECNL.
 
 I have been studying [University Name]'s soccer program and noted your team's competitive style in the [Conference Name]. I wanted to introduce myself early in my high school career and share my athletic and academic profile.
 

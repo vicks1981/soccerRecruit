@@ -12,6 +12,7 @@ import {
   Star,
   CalendarDays,
   Server,
+  Cloud,
 } from 'lucide-react';
 import programsData from '../data/programs.json';
 import { SEED_ID_CAMPS } from '../data/seedCamps';
@@ -31,6 +32,13 @@ import { ProgramDetailDrawer } from './ProgramDetailDrawer';
 import { IdCampTab } from './IdCampTab';
 import { OutreachTrackerTab } from './OutreachTrackerTab';
 import { EmailTemplateModal, getLocalIsoDate } from './EmailTemplateModal';
+import { CloudSyncModal } from './CloudSyncModal';
+import {
+  CloudSyncConfig,
+  pullCloudSyncGist,
+  pushCloudSyncGist,
+} from '../utils/cloudSync';
+import { mergeCampsWithSeed as mergeSeedCamps } from '../utils/recruitingLogic';
 import { IS_DEMO_MODE } from '../utils/demoMode';
 
 type MainWorkspaceTab = 'programs' | 'camps' | 'outreach';
@@ -44,6 +52,7 @@ const STORAGE_KEYS = {
   PROFILE: `${STORAGE_PREFIX}recruiting2029_athlete_profile_v1`,
   FAVORITES: `${STORAGE_PREFIX}recruiting2029_favorite_programs_v1`,
   SHOWCASE: `${STORAGE_PREFIX}recruiting2029_showcase_schedule_v1`,
+  CLOUD_SYNC: `${STORAGE_PREFIX}recruiting2029_cloud_sync_config_v1`,
 };
 
 const getStore = (): Storage => (IS_DEMO_MODE ? sessionStorage : localStorage);
@@ -59,35 +68,20 @@ const DEFAULT_FILTERS: FilterState = {
   sortAsc: true,
 };
 
-const DEFAULT_ATHLETE_PROFILE: AthleteProfile = IS_DEMO_MODE
-  ? {
-      playerName: 'Alex Mercer',
-      clubName: 'Mid-Atlantic FC',
-      jerseyNumber: '1',
-      gpa: '3.92',
-      height: "6'2\"",
-      weight: '180',
-      highSchool: 'Suburban Philadelphia HS',
-      playerPhone: '(215) 555-0148',
-      playerEmail: 'alex.mercer2029@example.com',
-      ncaaId: '2500001234',
-      highlightLink: 'https://hudl.com/v/2029-gk-demo-highlights',
-      fullGameLink: 'https://veo.co/matches/2029-ecnl-demo-half',
-    }
-  : {
-      playerName: 'Zach Vickers',
-      clubName: 'Delaware FC',
-      jerseyNumber: '1',
-      gpa: '3.95',
-      height: "6'2\"",
-      weight: '180',
-      highSchool: 'Strath Haven / Delco High School',
-      playerPhone: '(610) 555-0129',
-      playerEmail: 'gk2029@example.com',
-      ncaaId: '2509876543',
-      highlightLink: 'https://hudl.com/v/2029-gk-highlights',
-      fullGameLink: 'https://veo.co/matches/2029-ecnl-full-half',
-    };
+const DEFAULT_ATHLETE_PROFILE: AthleteProfile = {
+  playerName: 'Alex Mercer',
+  clubName: 'Mid-Atlantic FC',
+  jerseyNumber: '1',
+  gpa: '3.92',
+  height: "6'2\"",
+  weight: '180',
+  highSchool: 'Suburban Philadelphia HS',
+  playerPhone: '(215) 555-0148',
+  playerEmail: 'alex.mercer2029@example.com',
+  ncaaId: '2500001234',
+  highlightLink: 'https://hudl.com/v/2029-gk-demo-highlights',
+  fullGameLink: 'https://veo.co/matches/2029-ecnl-demo-half',
+};
 
 const DEFAULT_SHOWCASE_SCHEDULE: ShowcaseSchedule = {
   eventName: 'ECNL Boys Regional Showcase',
@@ -125,9 +119,8 @@ const INITIAL_OUTREACH_LOGS: OutreachLog[] = [
     category: 'ID Camp Inquiry',
     status: 'Pre-Contact Logged',
     isPreContactRule: true,
-    subjectLine: IS_DEMO_MODE
-      ? "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Alex Mercer (2029 GK)"
-      : "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Zach Vickers (2029 GK)",
+    subjectLine:
+      "Question regarding Nova Men's Soccer Summer Prospect ID Camp Goalkeeper Curriculum - Alex Mercer (2029 GK)",
     bodyText:
       'Inquired about goalkeeper-specific training session logistics and video recording availability prior to registering for the Villanova Prospect ID Camp.',
   },
@@ -142,12 +135,9 @@ const INITIAL_OUTREACH_LOGS: OutreachLog[] = [
     category: 'Showcase Schedule',
     status: 'Sent',
     isPreContactRule: false,
-    subjectLine: IS_DEMO_MODE
-      ? 'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Alex Mercer'
-      : 'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Zach Vickers',
-    bodyText: IS_DEMO_MODE
-      ? 'Shared upcoming Mid-Atlantic FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.'
-      : 'Shared upcoming Delaware FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.',
+    subjectLine: 'ECNL Showcase Schedule - Class of 2029 Goalkeeper - Alex Mercer',
+    bodyText:
+      'Shared upcoming Mid-Atlantic FC ECNL Fall Showcase schedule and 2-minute highlight video ahead of the East Coast ID Fall High Academic Clinic.',
   },
 ];
 
@@ -159,16 +149,7 @@ const NEED_SCORE_WEIGHT: Record<ClassNeedScore, number> = {
 };
 
 function mergeCampsWithSeed(savedCamps: IdCamp[]): IdCamp[] {
-  const savedById = new Map(savedCamps.map((c) => [c.id, c]));
-  const merged = SEED_ID_CAMPS.map((seed) =>
-    savedById.has(seed.id) ? savedById.get(seed.id)! : seed
-  );
-  const customOnly = savedCamps.filter(
-    (c) => !SEED_ID_CAMPS.some((seed) => seed.id === c.id)
-  );
-  return [...merged, ...customOnly].sort((a, b) =>
-    a.startDate.localeCompare(b.startDate)
-  );
+  return mergeSeedCamps(savedCamps, SEED_ID_CAMPS);
 }
 
 export const App: React.FC = () => {
@@ -186,10 +167,30 @@ export const App: React.FC = () => {
   );
   const [openShowcaseInModal, setOpenShowcaseInModal] = useState(false);
   const [isEmailModalOpen, setIsEmailModalOpen] = useState(false);
+  const [isCloudModalOpen, setIsCloudModalOpen] = useState(false);
   const [lanSyncStatus, setLanSyncStatus] = useState<
     'connecting' | 'synced' | 'local-only'
   >(IS_DEMO_MODE ? 'local-only' : 'connecting');
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<
+    'unconfigured' | 'synced' | 'syncing' | 'error'
+  >('unconfigured');
+  const [lastCloudSyncTime, setLastCloudSyncTime] = useState<string | null>(
+    null
+  );
   const hydratedFromServerRef = useRef(false);
+  const hydratedFromCloudRef = useRef(false);
+
+  const [cloudConfig, setCloudConfig] = useState<CloudSyncConfig>(() => {
+    if (IS_DEMO_MODE) return { gistId: '', githubToken: '', autoSync: false };
+    try {
+      const saved = getStore().getItem(STORAGE_KEYS.CLOUD_SYNC);
+      return saved
+        ? JSON.parse(saved)
+        : { gistId: '', githubToken: '', autoSync: true };
+    } catch {
+      return { gistId: '', githubToken: '', autoSync: true };
+    }
+  });
 
   useEffect(() => {
     if (IS_DEMO_MODE) {
@@ -221,16 +222,7 @@ export const App: React.FC = () => {
   const [outreachLogs, setOutreachLogs] = useState<OutreachLog[]>(() => {
     try {
       const saved = getStore().getItem(STORAGE_KEYS.OUTREACH);
-      if (!saved) return INITIAL_OUTREACH_LOGS;
-      const parsed: OutreachLog[] = JSON.parse(saved);
-      if (IS_DEMO_MODE) return parsed;
-      return parsed.map((log) => ({
-        ...log,
-        subjectLine: log.subjectLine.replace(/Alex Vickers/g, 'Zach Vickers'),
-        bodyText: log.bodyText
-          .replace(/Alex Vickers/g, 'Zach Vickers')
-          .replace(/FC Delco/g, 'Delaware FC'),
-      }));
+      return saved ? JSON.parse(saved) : INITIAL_OUTREACH_LOGS;
     } catch {
       return INITIAL_OUTREACH_LOGS;
     }
@@ -248,18 +240,7 @@ export const App: React.FC = () => {
   const [athleteProfile, setAthleteProfile] = useState<AthleteProfile>(() => {
     try {
       const saved = getStore().getItem(STORAGE_KEYS.PROFILE);
-      if (!saved) return DEFAULT_ATHLETE_PROFILE;
-      const parsed: AthleteProfile = JSON.parse(saved);
-      if (IS_DEMO_MODE) return parsed;
-      return {
-        ...parsed,
-        playerName:
-          parsed.playerName === 'Alex Vickers'
-            ? 'Zach Vickers'
-            : parsed.playerName,
-        clubName:
-          parsed.clubName === 'FC Delco' ? 'Delaware FC' : parsed.clubName,
-      };
+      return saved ? JSON.parse(saved) : DEFAULT_ATHLETE_PROFILE;
     } catch {
       return DEFAULT_ATHLETE_PROFILE;
     }
@@ -288,7 +269,80 @@ export const App: React.FC = () => {
     }
   });
 
-  // 1. Hydrate from shared Vite LAN file endpoint (`/api/user-state` -> `data/user-state.json`)
+  const applyRemoteState = (s: Record<string, unknown>) => {
+    if (s.athleteProfile && typeof s.athleteProfile === 'object')
+      setAthleteProfile(s.athleteProfile as AthleteProfile);
+    if (s.showcaseSchedule && typeof s.showcaseSchedule === 'object')
+      setShowcaseSchedule(s.showcaseSchedule as ShowcaseSchedule);
+    if (Array.isArray(s.favoriteProgramIds))
+      setFavoriteProgramIds(s.favoriteProgramIds as string[]);
+    if (s.customNotes && typeof s.customNotes === 'object')
+      setCustomNotes(s.customNotes as Record<string, string>);
+    if (typeof s.campBudgetCeiling === 'number')
+      setCampBudgetCeiling(s.campBudgetCeiling);
+    if (Array.isArray(s.camps))
+      setCamps(mergeCampsWithSeed(s.camps as IdCamp[]));
+    if (Array.isArray(s.outreachLogs))
+      setOutreachLogs(s.outreachLogs as OutreachLog[]);
+  };
+
+  // 1a. Check URL for `#sync=gistId:token` or `?gist=gistId` & pull private Cloud Sync Gist
+  useEffect(() => {
+    if (IS_DEMO_MODE) {
+      hydratedFromCloudRef.current = true;
+      return;
+    }
+    let activeConfig = cloudConfig;
+    const url = new URL(window.location.href);
+    const hash = url.hash || '';
+    if (hash.startsWith('#sync=')) {
+      const raw = hash.slice('#sync='.length);
+      const colonIdx = raw.indexOf(':');
+      if (colonIdx > 0) {
+        const gId = decodeURIComponent(raw.slice(0, colonIdx));
+        const gTok = decodeURIComponent(raw.slice(colonIdx + 1));
+        activeConfig = { gistId: gId, githubToken: gTok, autoSync: true };
+        setCloudConfig(activeConfig);
+        localStorage.setItem(
+          STORAGE_KEYS.CLOUD_SYNC,
+          JSON.stringify(activeConfig)
+        );
+        url.hash = '';
+        url.searchParams.delete('gist');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } else if (url.searchParams.get('gist')) {
+      const gId = url.searchParams.get('gist')!;
+      if (gId && gId !== activeConfig.gistId) {
+        activeConfig = { ...activeConfig, gistId: gId };
+        setCloudConfig(activeConfig);
+        localStorage.setItem(
+          STORAGE_KEYS.CLOUD_SYNC,
+          JSON.stringify(activeConfig)
+        );
+      }
+    }
+
+    if (!activeConfig.gistId) {
+      hydratedFromCloudRef.current = true;
+      return;
+    }
+
+    setCloudSyncStatus('syncing');
+    pullCloudSyncGist(activeConfig.gistId, activeConfig.githubToken)
+      .then((remote) => {
+        if (remote) applyRemoteState(remote);
+        hydratedFromCloudRef.current = true;
+        setCloudSyncStatus('synced');
+        setLastCloudSyncTime(new Date().toLocaleTimeString());
+      })
+      .catch(() => {
+        hydratedFromCloudRef.current = true;
+        setCloudSyncStatus('error');
+      });
+  }, []);
+
+  // 1b. Hydrate from shared Vite LAN file endpoint (`/api/user-state` -> `data/user-state.json`)
   useEffect(() => {
     if (IS_DEMO_MODE) return;
     let cancelled = false;
@@ -296,18 +350,8 @@ export const App: React.FC = () => {
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (cancelled) return;
-        if (data?.exists && data.state) {
-          const s = data.state;
-          if (s.athleteProfile) setAthleteProfile(s.athleteProfile);
-          if (s.showcaseSchedule) setShowcaseSchedule(s.showcaseSchedule);
-          if (Array.isArray(s.favoriteProgramIds))
-            setFavoriteProgramIds(s.favoriteProgramIds);
-          if (s.customNotes && typeof s.customNotes === 'object')
-            setCustomNotes(s.customNotes);
-          if (typeof s.campBudgetCeiling === 'number')
-            setCampBudgetCeiling(s.campBudgetCeiling);
-          if (Array.isArray(s.camps)) setCamps(mergeCampsWithSeed(s.camps));
-          if (Array.isArray(s.outreachLogs)) setOutreachLogs(s.outreachLogs);
+        if (data?.exists && data.state && !cloudConfig.gistId) {
+          applyRemoteState(data.state);
         }
         hydratedFromServerRef.current = true;
         setLanSyncStatus('synced');
@@ -322,7 +366,7 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // 2. Sync every state change to storage (and LAN endpoint when not in demo mode)
+  // 2. Sync every state change to storage (plus LAN endpoint and private Cloud Sync Gist when enabled)
   useEffect(() => {
     const store = getStore();
     store.setItem(STORAGE_KEYS.CAMPS, JSON.stringify(camps));
@@ -333,27 +377,59 @@ export const App: React.FC = () => {
     store.setItem(STORAGE_KEYS.SHOWCASE, JSON.stringify(showcaseSchedule));
     store.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favoriteProgramIds));
 
-    if (IS_DEMO_MODE || !hydratedFromServerRef.current) return;
+    if (IS_DEMO_MODE) return;
 
-    fetch('/api/user-state', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        athleteProfile,
-        showcaseSchedule,
-        favoriteProgramIds,
-        customNotes,
-        campBudgetCeiling,
-        camps,
-        outreachLogs,
-      }),
-    })
-      .then((res) => {
-        if (res.ok) setLanSyncStatus('synced');
+    const payload = {
+      athleteProfile,
+      showcaseSchedule,
+      favoriteProgramIds,
+      customNotes,
+      campBudgetCeiling,
+      camps,
+      outreachLogs,
+    };
+
+    if (hydratedFromServerRef.current) {
+      fetch('/api/user-state', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
       })
-      .catch(() => {
-        setLanSyncStatus('local-only');
-      });
+        .then((res) => {
+          if (res.ok) setLanSyncStatus('synced');
+        })
+        .catch(() => {
+          setLanSyncStatus('local-only');
+        });
+    }
+
+    let cloudTimer: number | undefined;
+    if (
+      hydratedFromCloudRef.current &&
+      cloudConfig.autoSync &&
+      cloudConfig.gistId.trim() &&
+      cloudConfig.githubToken.trim()
+    ) {
+      cloudTimer = window.setTimeout(() => {
+        setCloudSyncStatus('syncing');
+        pushCloudSyncGist(
+          cloudConfig.gistId,
+          cloudConfig.githubToken,
+          payload
+        )
+          .then(() => {
+            setCloudSyncStatus('synced');
+            setLastCloudSyncTime(new Date().toLocaleTimeString());
+          })
+          .catch(() => {
+            setCloudSyncStatus('error');
+          });
+      }, 900);
+    }
+
+    return () => {
+      if (cloudTimer) window.clearTimeout(cloudTimer);
+    };
   }, [
     camps,
     campBudgetCeiling,
@@ -362,6 +438,7 @@ export const App: React.FC = () => {
     athleteProfile,
     showcaseSchedule,
     favoriteProgramIds,
+    cloudConfig,
   ]);
 
   const filteredPrograms = useMemo(() => {
@@ -564,7 +641,7 @@ export const App: React.FC = () => {
     link.href = url;
     link.download = IS_DEMO_MODE
       ? `demo-2029-recruiting-backup-${getLocalIsoDate()}.json`
-      : `zach-vickers-2029-recruiting-backup-${getLocalIsoDate()}.json`;
+      : `soccer-recruiting-2029-backup-${getLocalIsoDate()}.json`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -649,9 +726,7 @@ export const App: React.FC = () => {
                   </span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-200 border border-emerald-400/30">
                     <MapPin className="h-3 w-3" />
-                    {IS_DEMO_MODE
-                      ? 'Greater Philadelphia Base (PA • NJ • DE • MD • VA • NC • SC)'
-                      : 'Delco, PA Base (PA • NJ • DE • MD • VA • NC • SC)'}
+                    Greater Philadelphia Base (PA • NJ • DE • MD • VA • NC • SC)
                   </span>
                 </div>
                 <h1 className="mt-1.5 text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -761,6 +836,33 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs text-blue-200">
+              {!IS_DEMO_MODE && (
+                <button
+                  type="button"
+                  onClick={() => setIsCloudModalOpen(true)}
+                  title="Configure or view Cloud Sync status across devices"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold border transition-colors ${
+                    cloudConfig.gistId && cloudSyncStatus === 'synced'
+                      ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40 hover:bg-emerald-500/30'
+                      : cloudConfig.gistId && cloudSyncStatus === 'syncing'
+                      ? 'bg-blue-500/20 text-blue-200 border-blue-400/40'
+                      : cloudConfig.gistId && cloudSyncStatus === 'error'
+                      ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                      : 'bg-amber-500/20 text-amber-200 border-amber-400/40 hover:bg-amber-500/30'
+                  }`}
+                >
+                  <Cloud className="h-3.5 w-3.5" />
+                  <span>
+                    {cloudConfig.gistId
+                      ? cloudSyncStatus === 'syncing'
+                        ? 'Cloud Syncing...'
+                        : cloudSyncStatus === 'error'
+                        ? 'Cloud Sync Error (Click)'
+                        : 'Cloud Sync Active'
+                      : 'Setup Cloud Sync'}
+                  </span>
+                </button>
+              )}
               {lanSyncStatus === 'synced' ? (
                 <span
                   title="Shared across all devices on your local network via data/user-state.json"
@@ -934,6 +1036,35 @@ export const App: React.FC = () => {
           setModalTemplateId(undefined);
           setOpenShowcaseInModal(false);
         }}
+      />
+
+      {/* Cross-Device Cloud Sync Modal */}
+      <CloudSyncModal
+        isOpen={isCloudModalOpen}
+        config={cloudConfig}
+        currentStatePayload={{
+          athleteProfile,
+          showcaseSchedule,
+          favoriteProgramIds,
+          customNotes,
+          campBudgetCeiling,
+          camps,
+          outreachLogs,
+        }}
+        lastSyncedAt={lastCloudSyncTime}
+        onSaveConfig={(nextCfg) => {
+          setCloudConfig(nextCfg);
+          localStorage.setItem(
+            STORAGE_KEYS.CLOUD_SYNC,
+            JSON.stringify(nextCfg)
+          );
+        }}
+        onHydrateState={applyRemoteState}
+        onMarkSynced={() => {
+          setCloudSyncStatus('synced');
+          setLastCloudSyncTime(new Date().toLocaleTimeString());
+        }}
+        onClose={() => setIsCloudModalOpen(false)}
       />
     </div>
   );

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
     "tunnel": "cloudflared tunnel --url http://localhost:5174"

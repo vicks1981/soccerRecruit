@@ -222,7 +222,7 @@ def validate_dataset(data_path: Path) -> None:
     print(f"Validated {len(programs)} NCAA Men's Soccer programs in {data_path.name}:")
     print(f"  By Division       : {by_div}")
     print(f"  By 2029 Need      : {by_need}")
-    print(f"  <= 4h from Delco  : {within_4h}/{len(programs)} programs")
+    print(f"  <= 4h Drive       : {within_4h}/{len(programs)} programs")
     print(f"  Multi-GK Depth    : {multi_gk}/{len(programs)} programs audited")
 
 

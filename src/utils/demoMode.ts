@@ -1,6 +1,11 @@
-export function detectDemoMode(): boolean {
-  if (typeof window === 'undefined') return false;
-  const val = new URLSearchParams(window.location.search).get('demo');
+export function detectDemoMode(search?: string): boolean {
+  const query =
+    search !== undefined
+      ? search
+      : typeof window !== 'undefined'
+      ? window.location.search
+      : '';
+  const val = new URLSearchParams(query).get('demo');
   return val === 'true' || val === '1';
 }
 
