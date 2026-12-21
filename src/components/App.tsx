@@ -16,7 +16,12 @@ import {
 } from 'lucide-react';
 import programsData from '../data/programs.json';
 import { SEED_ID_CAMPS } from '../data/seedCamps';
-import { ClassNeedScore, SoccerProgram } from '../types/program';
+import {
+  ClassNeedScore,
+  Division,
+  ProgramRosterIntel,
+  SoccerProgram,
+} from '../types/program';
 import {
   AthleteProfile,
   CampStatus,
@@ -26,19 +31,32 @@ import {
   ShowcaseSchedule,
 } from '../types/recruiting';
 import { DivisionFilter, DivisionTabs } from './DivisionTabs';
-import { FilterBar, FilterState, SortField } from './FilterBar';
+import {
+  FilterBar,
+  FilterState,
+  FilterSummaryCounts,
+  SortField,
+} from './FilterBar';
 import { ProgramTable } from './ProgramTable';
 import { ProgramDetailDrawer } from './ProgramDetailDrawer';
 import { IdCampTab } from './IdCampTab';
 import { OutreachTrackerTab } from './OutreachTrackerTab';
-import { EmailTemplateModal, getLocalIsoDate } from './EmailTemplateModal';
+import { EmailTemplateModal } from './EmailTemplateModal';
 import { CloudSyncModal } from './CloudSyncModal';
 import {
   CloudSyncConfig,
   pullCloudSyncGist,
   pushCloudSyncGist,
 } from '../utils/cloudSync';
-import { mergeCampsWithSeed as mergeSeedCamps } from '../utils/recruitingLogic';
+import {
+  classifyInternationalCap,
+  computeInternationalPct,
+  diffLocalDays,
+  getLocalIsoDate,
+  mergeCampsWithSeed as mergeSeedCamps,
+  mergeProgramWithRosterIntel,
+  NCAA_2029_D1_DIRECT_CONTACT_DATE,
+} from '../utils/recruitingLogic';
 import { IS_DEMO_MODE } from '../utils/demoMode';
 
 type MainWorkspaceTab = 'programs' | 'camps' | 'outreach';
@@ -49,6 +67,7 @@ const STORAGE_KEYS = {
   BUDGET: `${STORAGE_PREFIX}recruiting2029_camp_budget_v1`,
   OUTREACH: `${STORAGE_PREFIX}recruiting2029_outreach_logs_v1`,
   NOTES: `${STORAGE_PREFIX}recruiting2029_program_notes_v1`,
+  ROSTER_INTEL: `${STORAGE_PREFIX}recruiting2029_roster_intel_v1`,
   PROFILE: `${STORAGE_PREFIX}recruiting2029_athlete_profile_v1`,
   FAVORITES: `${STORAGE_PREFIX}recruiting2029_favorite_programs_v1`,
   SHOWCASE: `${STORAGE_PREFIX}recruiting2029_showcase_schedule_v1`,
@@ -61,6 +80,7 @@ const DEFAULT_FILTERS: FilterState = {
   searchQuery: '',
   state: 'ALL',
   needScore: 'ALL',
+  internationalCap: 'ALL',
   maxNetPrice: 45000,
   withinFourHoursOfDelco: false,
   favoritesOnly: false,
@@ -114,7 +134,7 @@ const INITIAL_OUTREACH_LOGS: OutreachLog[] = [
     schoolName: 'Villanova University',
     division: 'D1',
     coachName: 'Mark Fetrow',
-    coachEmail: 'menssoccer@villanova.edu',
+    coachEmail: 'mark.fetrow@villanova.edu',
     dateSent: '2026-10-12',
     category: 'ID Camp Inquiry',
     status: 'Pre-Contact Logged',
@@ -148,18 +168,25 @@ const NEED_SCORE_WEIGHT: Record<ClassNeedScore, number> = {
   Unverified: 4,
 };
 
+const DIVISION_WEIGHT: Record<Division, number> = {
+  D1: 1,
+  D2: 2,
+  D3: 3,
+};
+
+const BASE_PROGRAMS = programsData as SoccerProgram[];
+
 function mergeCampsWithSeed(savedCamps: IdCamp[]): IdCamp[] {
   return mergeSeedCamps(savedCamps, SEED_ID_CAMPS);
 }
 
 export const App: React.FC = () => {
-  const programs = programsData as SoccerProgram[];
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [activeTab, setActiveTab] = useState<MainWorkspaceTab>('programs');
   const [selectedDivision, setSelectedDivision] = useState<DivisionFilter>('ALL');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [drawerProgram, setDrawerProgram] = useState<SoccerProgram | null>(null);
+  const [drawerProgramId, setDrawerProgramId] = useState<string | null>(null);
   const [modalProgram, setModalProgram] = useState<SoccerProgram | null>(null);
   const [modalCamp, setModalCamp] = useState<IdCamp | null>(null);
   const [modalTemplateId, setModalTemplateId] = useState<string | undefined>(
@@ -237,6 +264,17 @@ export const App: React.FC = () => {
     }
   });
 
+  const [rosterIntelByProgram, setRosterIntelByProgram] = useState<
+    Record<string, ProgramRosterIntel>
+  >(() => {
+    try {
+      const saved = getStore().getItem(STORAGE_KEYS.ROSTER_INTEL);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
   const [athleteProfile, setAthleteProfile] = useState<AthleteProfile>(() => {
     try {
       const saved = getStore().getItem(STORAGE_KEYS.PROFILE);
@@ -269,6 +307,23 @@ export const App: React.FC = () => {
     }
   });
 
+  // Merge static dataset with persisted roster cap & international intel overrides
+  const programs = useMemo(
+    () =>
+      BASE_PROGRAMS.map((p) =>
+        mergeProgramWithRosterIntel(p, rosterIntelByProgram[p.id])
+      ),
+    [rosterIntelByProgram]
+  );
+
+  const drawerProgram = useMemo(
+    () =>
+      drawerProgramId
+        ? programs.find((p) => p.id === drawerProgramId) || null
+        : null,
+    [drawerProgramId, programs]
+  );
+
   const applyRemoteState = (s: Record<string, unknown>) => {
     if (s.athleteProfile && typeof s.athleteProfile === 'object')
       setAthleteProfile(s.athleteProfile as AthleteProfile);
@@ -278,6 +333,10 @@ export const App: React.FC = () => {
       setFavoriteProgramIds(s.favoriteProgramIds as string[]);
     if (s.customNotes && typeof s.customNotes === 'object')
       setCustomNotes(s.customNotes as Record<string, string>);
+    if (s.rosterIntelByProgram && typeof s.rosterIntelByProgram === 'object')
+      setRosterIntelByProgram(
+        s.rosterIntelByProgram as Record<string, ProgramRosterIntel>
+      );
     if (typeof s.campBudgetCeiling === 'number')
       setCampBudgetCeiling(s.campBudgetCeiling);
     if (Array.isArray(s.camps))
@@ -373,6 +432,10 @@ export const App: React.FC = () => {
     store.setItem(STORAGE_KEYS.BUDGET, String(campBudgetCeiling));
     store.setItem(STORAGE_KEYS.OUTREACH, JSON.stringify(outreachLogs));
     store.setItem(STORAGE_KEYS.NOTES, JSON.stringify(customNotes));
+    store.setItem(
+      STORAGE_KEYS.ROSTER_INTEL,
+      JSON.stringify(rosterIntelByProgram)
+    );
     store.setItem(STORAGE_KEYS.PROFILE, JSON.stringify(athleteProfile));
     store.setItem(STORAGE_KEYS.SHOWCASE, JSON.stringify(showcaseSchedule));
     store.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(favoriteProgramIds));
@@ -384,6 +447,7 @@ export const App: React.FC = () => {
       showcaseSchedule,
       favoriteProgramIds,
       customNotes,
+      rosterIntelByProgram,
       campBudgetCeiling,
       camps,
       outreachLogs,
@@ -435,6 +499,7 @@ export const App: React.FC = () => {
     campBudgetCeiling,
     outreachLogs,
     customNotes,
+    rosterIntelByProgram,
     athleteProfile,
     showcaseSchedule,
     favoriteProgramIds,
@@ -461,6 +526,12 @@ export const App: React.FC = () => {
       ) {
         return false;
       }
+      if (filters.internationalCap !== 'ALL') {
+        const capCat = classifyInternationalCap(
+          computeInternationalPct(program)
+        ).category;
+        if (capCat !== filters.internationalCap) return false;
+      }
       if (program.financialProfile.averageNetPrice > filters.maxNetPrice) {
         return false;
       }
@@ -478,7 +549,10 @@ export const App: React.FC = () => {
           program.city.toLowerCase().includes(q) ||
           program.conference.toLowerCase().includes(q) ||
           program.headCoach.name.toLowerCase().includes(q) ||
-          (program.gkCoach?.name.toLowerCase().includes(q) ?? false);
+          (program.gkCoach?.name.toLowerCase().includes(q) ?? false) ||
+          program.goalkeepers.some((gk) =>
+            gk.name.toLowerCase().includes(q)
+          );
         if (!matches) return false;
       }
       return true;
@@ -502,6 +576,39 @@ export const App: React.FC = () => {
         if (diff !== 0) return diff * dir;
         return a.schoolName.localeCompare(b.schoolName);
       }
+      if (filters.sortBy === 'division') {
+        const diff = DIVISION_WEIGHT[a.division] - DIVISION_WEIGHT[b.division];
+        if (diff !== 0) return diff * dir;
+        return a.schoolName.localeCompare(b.schoolName);
+      }
+      if (filters.sortBy === 'headCoach') {
+        const diff = a.headCoach.name.localeCompare(b.headCoach.name);
+        if (diff !== 0) return diff * dir;
+        return a.schoolName.localeCompare(b.schoolName);
+      }
+      if (filters.sortBy === 'gkDepth') {
+        const aUnder = a.goalkeepers.filter((g) =>
+          ['FR', 'SO'].includes(g.classYear)
+        ).length;
+        const bUnder = b.goalkeepers.filter((g) =>
+          ['FR', 'SO'].includes(g.classYear)
+        ).length;
+        if (aUnder !== bUnder) return (aUnder - bUnder) * dir;
+        const totalDiff = a.goalkeepers.length - b.goalkeepers.length;
+        if (totalDiff !== 0) return totalDiff * dir;
+        return a.schoolName.localeCompare(b.schoolName);
+      }
+      if (filters.sortBy === 'internationalPct') {
+        const aPct = computeInternationalPct(a);
+        const bPct = computeInternationalPct(b);
+        if (aPct === null && bPct === null) {
+          return a.schoolName.localeCompare(b.schoolName);
+        }
+        if (aPct === null) return 1;
+        if (bPct === null) return -1;
+        if (aPct !== bPct) return (aPct - bPct) * dir;
+        return a.schoolName.localeCompare(b.schoolName);
+      }
       if (filters.sortBy === 'driveTime') {
         const aDrive = a.estimatedDriveHoursFromDelco ?? 99;
         const bDrive = b.estimatedDriveHoursFromDelco ?? 99;
@@ -522,6 +629,26 @@ export const App: React.FC = () => {
     });
   }, [programs, selectedDivision, filters, favoriteProgramIds]);
 
+  const summaryCounts: FilterSummaryCounts = useMemo(() => {
+    const countNeed = (list: SoccerProgram[]): Record<ClassNeedScore, number> => ({
+      High: list.filter((p) => p.classOf2029NeedScore === 'High').length,
+      Medium: list.filter((p) => p.classOf2029NeedScore === 'Medium').length,
+      Low: list.filter((p) => p.classOf2029NeedScore === 'Low').length,
+      Unverified: list.filter((p) => p.classOf2029NeedScore === 'Unverified').length,
+    });
+    const countDiv = (list: SoccerProgram[]) => ({
+      D1: list.filter((p) => p.division === 'D1').length,
+      D2: list.filter((p) => p.division === 'D2').length,
+      D3: list.filter((p) => p.division === 'D3').length,
+    });
+    return {
+      need: countNeed(programs),
+      division: countDiv(programs),
+      filteredNeed: countNeed(filteredPrograms),
+      filteredDivision: countDiv(filteredPrograms),
+    };
+  }, [programs, filteredPrograms]);
+
   const outreachCountsByProgram = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const log of outreachLogs) {
@@ -530,17 +657,12 @@ export const App: React.FC = () => {
     return counts;
   }, [outreachLogs]);
 
-  const highNeedCount = useMemo(
-    () => programs.filter((p) => p.classOf2029NeedScore === 'High').length,
-    [programs]
-  );
+  const highNeedCount = summaryCounts.need.High;
 
   const daysUntilJune15 = useMemo(() => {
-    const today = new Date(`${getLocalIsoDate()}T00:00:00`);
-    const cutoff = new Date('2027-06-15T00:00:00');
     return Math.max(
       0,
-      Math.round((cutoff.getTime() - today.getTime()) / (1000 * 60 * 60 * 24))
+      diffLocalDays(getLocalIsoDate(), NCAA_2029_D1_DIRECT_CONTACT_DATE)
     );
   }, []);
 
@@ -548,7 +670,12 @@ export const App: React.FC = () => {
     setFilters((prev) => ({
       ...prev,
       sortBy: field,
-      sortAsc: prev.sortBy === field ? !prev.sortAsc : true,
+      sortAsc:
+        prev.sortBy === field
+          ? !prev.sortAsc
+          : field === 'internationalPct'
+          ? false
+          : true,
     }));
   };
 
@@ -622,6 +749,13 @@ export const App: React.FC = () => {
     setCustomNotes((prev) => ({ ...prev, [programId]: note }));
   };
 
+  const handleSaveRosterIntel = (
+    programId: string,
+    intel: ProgramRosterIntel
+  ) => {
+    setRosterIntelByProgram((prev) => ({ ...prev, [programId]: intel }));
+  };
+
   const handleExportBackupJson = () => {
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -629,6 +763,7 @@ export const App: React.FC = () => {
       showcaseSchedule,
       favoriteProgramIds,
       customNotes,
+      rosterIntelByProgram,
       campBudgetCeiling,
       camps,
       outreachLogs,
@@ -659,6 +794,12 @@ export const App: React.FC = () => {
           setFavoriteProgramIds(data.favoriteProgramIds);
         if (data.customNotes && typeof data.customNotes === 'object')
           setCustomNotes(data.customNotes);
+        if (
+          data.rosterIntelByProgram &&
+          typeof data.rosterIntelByProgram === 'object'
+        ) {
+          setRosterIntelByProgram(data.rosterIntelByProgram);
+        }
         if (typeof data.campBudgetCeiling === 'number')
           setCampBudgetCeiling(data.campBudgetCeiling);
         if (Array.isArray(data.camps)) setCamps(mergeCampsWithSeed(data.camps));
@@ -677,6 +818,7 @@ export const App: React.FC = () => {
     setCampBudgetCeiling(1200);
     setOutreachLogs(INITIAL_OUTREACH_LOGS);
     setCustomNotes({});
+    setRosterIntelByProgram({});
     setAthleteProfile(DEFAULT_ATHLETE_PROFILE);
     setShowcaseSchedule(DEFAULT_SHOWCASE_SCHEDULE);
     setFavoriteProgramIds(['villanova', 'penn', 'haverford', 'swarthmore']);
@@ -733,9 +875,10 @@ export const App: React.FC = () => {
                   College Men&apos;s Soccer Recruiting 2029 Dashboard
                 </h1>
                 <p className="mt-1 text-xs text-slate-300 sm:text-sm">
-                  Goalkeeper depth chart intelligence, financial aid net-price
-                  modeling, and NCAA June 15, 2027 compliance tracking across{' '}
-                  {programs.length} Mid-Atlantic &amp; Carolinas programs.
+                  Goalkeeper depth chart intelligence, roster cap tracking,
+                  financial net-price modeling, and division-specific NCAA
+                  compliance across {programs.length} Mid-Atlantic &amp;
+                  Carolinas programs.
                 </p>
               </div>
             </div>
@@ -750,9 +893,9 @@ export const App: React.FC = () => {
                   {programs.length}
                 </div>
                 <div className="text-[10px] text-slate-300">
-                  {programs.filter((p) => p.division === 'D1').length} D1 &bull;{' '}
-                  {programs.filter((p) => p.division === 'D2').length} D2 &bull;{' '}
-                  {programs.filter((p) => p.division === 'D3').length} D3
+                  {summaryCounts.division.D1} D1 &bull;{' '}
+                  {summaryCounts.division.D2} D2 &bull;{' '}
+                  {summaryCounts.division.D3} D3
                 </div>
               </div>
               <div className="rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm border border-white/10">
@@ -780,15 +923,24 @@ export const App: React.FC = () => {
               </div>
               <div className="rounded-xl bg-white/10 px-3.5 py-2.5 backdrop-blur-sm border border-white/10">
                 <div className="text-[11px] font-medium text-amber-200">
-                  D1/D2 Direct Contact
+                  D1 Direct Contact
                 </div>
                 <div className="mt-0.5 text-base font-extrabold text-amber-300 sm:text-lg">
                   Jun 15, 2027
                 </div>
-                <div className="text-[10px] text-slate-300">
-                  {daysUntilJune15 > 0
-                    ? `${daysUntilJune15} days away`
-                    : 'Direct Contact Open'}
+                <div className="text-[10px] leading-tight text-slate-200">
+                  {daysUntilJune15 > 0 ? (
+                    <>
+                      <span>{daysUntilJune15} days away</span>
+                      <span className="block text-emerald-300 font-semibold">
+                        D2 &amp; D3 Direct Contact Open Now
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-emerald-300 font-semibold">
+                      D1, D2 &amp; D3 Direct Contact Open
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -882,7 +1034,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={handleExportBackupJson}
-                title="Export Favorites, Notes, Camps & Outreach Backup JSON"
+                title="Export Favorites, Notes, Roster Intel, Camps & Outreach Backup JSON"
                 className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -891,7 +1043,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                title="Restore Favorites, Notes, Camps & Outreach from Backup JSON"
+                title="Restore Favorites, Notes, Roster Intel, Camps & Outreach from Backup JSON"
                 className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -954,11 +1106,13 @@ export const App: React.FC = () => {
               resultCount={filteredPrograms.length}
               totalCount={programs.length}
               favoritesCount={favoriteProgramIds.length}
+              summaryCounts={summaryCounts}
             />
 
             <ProgramTable
               programs={filteredPrograms}
               favoriteProgramIds={favoriteProgramIds}
+              favoritesOnly={filters.favoritesOnly}
               outreachCountsByProgram={outreachCountsByProgram}
               customNotesByProgram={customNotes}
               sortBy={filters.sortBy}
@@ -968,8 +1122,11 @@ export const App: React.FC = () => {
                 setFilters((prev) => ({ ...prev, searchQuery: conf }))
               }
               onToggleFavorite={handleToggleFavorite}
-              onSelectProgram={(program) => setDrawerProgram(program)}
+              onSelectProgram={(program) => setDrawerProgramId(program.id)}
               onDraftOutreach={(program) => handleOpenDraftModal(program)}
+              onClearFavoritesFilter={() =>
+                setFilters((prev) => ({ ...prev, favoritesOnly: false }))
+              }
             />
           </div>
         )}
@@ -1009,9 +1166,10 @@ export const App: React.FC = () => {
         savedNote={drawerProgram ? customNotes[drawerProgram.id] || '' : ''}
         onToggleFavorite={handleToggleFavorite}
         onSaveNote={handleSaveProgramNote}
-        onClose={() => setDrawerProgram(null)}
+        onSaveRosterIntel={handleSaveRosterIntel}
+        onClose={() => setDrawerProgramId(null)}
         onDraftOutreach={(program, camp) => {
-          setDrawerProgram(null);
+          setDrawerProgramId(null);
           handleOpenDraftModal(program, camp);
         }}
       />
@@ -1047,6 +1205,7 @@ export const App: React.FC = () => {
           showcaseSchedule,
           favoriteProgramIds,
           customNotes,
+          rosterIntelByProgram,
           campBudgetCeiling,
           camps,
           outreachLogs,

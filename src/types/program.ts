@@ -1,6 +1,7 @@
 export type Division = 'D1' | 'D2' | 'D3';
 export type StateCode = 'PA' | 'NJ' | 'DE' | 'MD' | 'VA' | 'NC' | 'SC';
 export type ClassNeedScore = 'High' | 'Medium' | 'Low' | 'Unverified';
+export type RosterCap28OptIn = boolean | 'unknown';
 
 export interface GoalkeeperEntry {
   name: string;
@@ -23,7 +24,18 @@ export interface FinancialProfile {
   financialAidNotes: string;
 }
 
-export interface SoccerProgram {
+export interface ProgramRosterIntel {
+  rosterSize?: number | null;
+  internationalCount?: number | null;
+  internationalPct?: number | null;
+  gkInternationalCount?: number | null;
+  rosterCap28OptIn?: RosterCap28OptIn;
+  gkFundedSpots?: number | null;
+  rosterIntelNotes?: string;
+  rosterIntelUpdatedAt?: string;
+}
+
+export interface SoccerProgram extends ProgramRosterIntel {
   id: string;
   schoolName: string;
   division: Division;

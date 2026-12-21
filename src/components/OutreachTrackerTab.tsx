@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   Mail,
   ShieldAlert,
+  ShieldCheck,
   Copy,
   Check,
   Trash2,
@@ -106,12 +107,17 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
             Coach Outreach &amp; Compliance Log ({logs.length})
           </h3>
           <p className="text-xs text-slate-500">
-            All Division I &amp; Division II outreach initiated before{' '}
+            <strong>Division I</strong> outreach initiated before{' '}
             <strong>June 15, 2027</strong> is automatically tagged as{' '}
             <span className="font-semibold text-amber-800">
               Pre-Contact Rule (Logistics / ID Camp Only)
             </span>
-            .
+            . <strong>Division II &amp; III</strong> direct digital/phone outreach
+            is{' '}
+            <span className="font-semibold text-emerald-800">
+              Standard Recruiting Eligible
+            </span>{' '}
+            anytime.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -188,59 +194,83 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="overflow-x-auto lg:overflow-x-visible">
+            <table className="w-full min-w-[820px] lg:min-w-0 lg:table-fixed divide-y divide-slate-200 text-left text-sm">
+              <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-4 py-3.5">Date</th>
-                  <th className="px-4 py-3.5">School &amp; Coach</th>
-                  <th className="px-4 py-3.5">Category &amp; Subject</th>
-                  <th className="px-4 py-3.5">NCAA Compliance Tag</th>
-                  <th className="px-4 py-3.5">Status</th>
-                  <th className="px-4 py-3.5 text-right">Actions</th>
+                  <th className="w-[96px] px-3 py-3">Date</th>
+                  <th className="w-[21%] px-3 py-3">School &amp; Coach</th>
+                  <th className="w-[27%] px-3 py-3">Category &amp; Subject</th>
+                  <th className="w-[18%] px-3 py-3">Compliance Tag</th>
+                  <th className="w-[154px] px-3 py-3">Status</th>
+                  <th className="w-[116px] px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 {filteredLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50">
-                    <td className="px-4 py-3.5 whitespace-nowrap text-xs font-medium text-slate-600">
+                    <td className="px-3 py-3 whitespace-nowrap text-xs font-medium text-slate-600">
                       {log.dateSent}
                     </td>
-                    <td className="px-4 py-3.5">
-                      <div className="font-semibold text-slate-900">
-                        {log.schoolName}
+                    <td className="px-3 py-3 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          title={log.schoolName}
+                          className="truncate font-semibold text-slate-900"
+                        >
+                          {log.schoolName}
+                        </span>
+                        {log.division && (
+                          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                            {log.division}
+                          </span>
+                        )}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div
+                        title={`${log.coachName} • ${log.coachEmail}`}
+                        className="truncate text-xs text-slate-500"
+                      >
                         {log.coachName} &bull; {log.coachEmail}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-3 py-3 min-w-0">
                       <span className="inline-flex rounded bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
                         {log.category}
                       </span>
-                      <div className="mt-1 text-xs font-medium text-slate-800 max-w-md truncate">
+                      <div
+                        title={log.subjectLine}
+                        className="mt-1 truncate text-xs font-medium text-slate-800"
+                      >
                         {log.subjectLine}
                       </div>
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
+                    <td className="px-3 py-3">
                       {log.isPreContactRule ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                          <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
-                          Pre-Contact Rule (Logistics / ID Camp Only)
+                        <span
+                          title="Pre-Contact Rule (Logistics / ID Camp Only)"
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-900"
+                        >
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          <span className="truncate">Pre-Contact (Logistics)</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                          Standard Recruiting Eligible
+                        <span
+                          title="Standard Recruiting Eligible"
+                          className="inline-flex max-w-full items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <span className="truncate">Recruiting Eligible</span>
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
+                    <td className="px-3 py-3 whitespace-nowrap">
                       <select
+                        aria-label={`Outreach status for ${log.schoolName}`}
                         value={log.status}
                         onChange={(e) =>
                           onUpdateStatus(log.id, e.target.value as OutreachStatus)
                         }
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold focus:outline-none ${
+                        className={`w-full max-w-[144px] rounded-lg border px-2 py-1 text-xs font-semibold focus:outline-none ${
                           statusColors[log.status]
                         }`}
                       >
@@ -253,15 +283,15 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
                         <option value="Archived">Archived</option>
                       </select>
                     </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="px-3 py-3 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => setSelectedLog(log)}
                           title="Preview Message"
                           className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
                         >
-                          <Eye className="h-4 w-4" />
+                          <Eye className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
@@ -270,9 +300,9 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
                           className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
                         >
                           {copiedId === log.id ? (
-                            <Check className="h-4 w-4 text-emerald-600" />
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
                           ) : (
-                            <Copy className="h-4 w-4" />
+                            <Copy className="h-3.5 w-3.5" />
                           )}
                         </button>
                         <button
@@ -281,7 +311,7 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
                           title="Delete Entry"
                           className="rounded-lg border border-slate-200 p-1.5 text-red-600 hover:bg-red-50"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>
@@ -310,7 +340,10 @@ export const OutreachTrackerTab: React.FC<OutreachTrackerTabProps> = ({
                 </h4>
                 <p className="text-xs text-slate-500">
                   Sent/Logged: {selectedLog.dateSent} &bull;{' '}
-                  {selectedLog.category}
+                  {selectedLog.category} &bull;{' '}
+                  {selectedLog.isPreContactRule
+                    ? 'Pre-Contact Rule (Logistics / ID Camp Only)'
+                    : 'Standard Recruiting Eligible'}
                 </p>
               </div>
               <button

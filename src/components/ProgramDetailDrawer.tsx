@@ -6,15 +6,29 @@ import {
   DollarSign,
   Users,
   ShieldAlert,
+  ShieldCheck,
+  Info,
   Calendar,
   MapPin,
   Save,
   Tent,
   Star,
   Clock,
+  Globe2,
 } from 'lucide-react';
-import { SoccerProgram } from '../types/program';
+import {
+  ProgramRosterIntel,
+  RosterCap28OptIn,
+  SoccerProgram,
+} from '../types/program';
 import { IdCamp, OutreachLog } from '../types/recruiting';
+import {
+  classifyInternationalCap,
+  computeInternationalPct,
+  getComplianceStatus,
+  getLocalIsoDate,
+  resolveVerifiedCoachEmail,
+} from '../utils/recruitingLogic';
 
 interface ProgramDetailDrawerProps {
   program: SoccerProgram | null;
@@ -24,8 +38,24 @@ interface ProgramDetailDrawerProps {
   savedNote: string;
   onToggleFavorite: (programId: string) => void;
   onSaveNote: (programId: string, note: string) => void;
+  onSaveRosterIntel: (programId: string, intel: ProgramRosterIntel) => void;
   onClose: () => void;
   onDraftOutreach: (program: SoccerProgram, camp?: IdCamp) => void;
+}
+
+const intlBadgeStyles = {
+  high: 'bg-rose-100 text-rose-800 border-rose-300',
+  medium: 'bg-amber-100 text-amber-800 border-amber-300',
+  low: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+  neutral: 'bg-slate-100 text-slate-600 border-slate-300',
+};
+
+function parseOptionalNonNegInt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.floor(num);
 }
 
 export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
@@ -36,16 +66,19 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
   savedNote,
   onToggleFavorite,
   onSaveNote,
+  onSaveRosterIntel,
   onClose,
   onDraftOutreach,
 }) => {
   const [noteDraft, setNoteDraft] = useState(savedNote);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [intelSavedBanner, setIntelSavedBanner] = useState(false);
 
   useEffect(() => {
     setNoteDraft(savedNote);
     setSavedBanner(false);
-  }, [program, savedNote]);
+    setIntelSavedBanner(false);
+  }, [program?.id, savedNote]);
 
   useEffect(() => {
     if (!program) return;
@@ -58,19 +91,48 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
 
   if (!program) return null;
 
+  const todayIso = getLocalIsoDate();
+  const compliance = getComplianceStatus(program.division, todayIso);
+  const verifiedCoachEmail = resolveVerifiedCoachEmail(program);
+  const intlPct = computeInternationalPct(program);
+  const intlCap = classifyInternationalCap(intlPct);
+
   const programLogs = outreachLogs.filter((l) => l.programId === program.id);
   const relatedCamps = camps.filter(
     (c) =>
       c.programId === program.id ||
       c.confirmedAttendingColleges?.includes(program.schoolName)
   );
-  const isD1OrD2 = program.division === 'D1' || program.division === 'D2';
 
   const handleSaveNote = () => {
     onSaveNote(program.id, noteDraft);
     setSavedBanner(true);
     setTimeout(() => setSavedBanner(false), 2000);
   };
+
+  const updateRosterIntel = (patch: Partial<ProgramRosterIntel>) => {
+    const next: ProgramRosterIntel = {
+      rosterSize: program.rosterSize ?? null,
+      internationalCount: program.internationalCount ?? null,
+      gkInternationalCount: program.gkInternationalCount ?? null,
+      rosterCap28OptIn: program.rosterCap28OptIn ?? 'unknown',
+      gkFundedSpots: program.gkFundedSpots ?? null,
+      rosterIntelNotes: program.rosterIntelNotes ?? '',
+      ...patch,
+      rosterIntelUpdatedAt: todayIso,
+    };
+    next.internationalPct = computeInternationalPct(next);
+    onSaveRosterIntel(program.id, next);
+    setIntelSavedBanner(true);
+    window.setTimeout(() => setIntelSavedBanner(false), 1600);
+  };
+
+  const cap28Value =
+    program.rosterCap28OptIn === true
+      ? 'yes'
+      : program.rosterCap28OptIn === false
+      ? 'no'
+      : 'unknown';
 
   return (
     <div
@@ -141,19 +203,45 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          {/* NCAA Compliance Callout */}
-          {isD1OrD2 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          {/* Division-Separated NCAA Compliance Banner */}
+          {compliance.severity === 'restricted' ? (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900">
               <div className="flex items-center gap-2 font-bold text-amber-950">
-                <ShieldAlert className="h-4 w-4 text-amber-600" />
-                NCAA {program.division} Pre-June 15, 2027 Rule Applies
+                <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
+                {compliance.bannerTitle}
               </div>
-              <p className="mt-1 leading-relaxed text-amber-800">
-                Prior to <strong>June 15, 2027</strong>, {program.division} coaches
-                cannot initiate recruiting calls/emails or reply with personalized
-                recruiting evaluations. They <strong>can</strong> respond to ID Camp
-                and clinic logistics inquiries.
+              <p className="mt-1 leading-relaxed text-amber-900">
+                {compliance.warningCopy}
+              </p>
+              <p className="mt-1.5 text-[11px] font-semibold text-amber-800">
+                Visits Milestone: {compliance.visitNote}
+              </p>
+            </div>
+          ) : compliance.severity === 'info' ? (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-xs text-sky-900">
+              <div className="flex items-center gap-2 font-bold text-sky-950">
+                <Info className="h-4 w-4 text-sky-600 shrink-0" />
+                {compliance.bannerTitle}
+              </div>
+              <p className="mt-1 leading-relaxed text-sky-900">
+                {compliance.warningCopy}
+              </p>
+              <p className="mt-1.5 text-[11px] font-medium text-sky-800">
+                {compliance.visitNote}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+              <div className="flex items-center gap-2 font-bold text-emerald-950">
+                <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                {compliance.bannerTitle}
+              </div>
+              <p className="mt-1 leading-relaxed text-emerald-900">
+                {compliance.warningCopy}
+              </p>
+              <p className="mt-1.5 text-[11px] font-medium text-emerald-800">
+                {compliance.visitNote}
               </p>
             </div>
           )}
@@ -212,8 +300,8 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
                 <div className="mt-0.5 font-semibold text-slate-900">
                   {program.headCoach.name}
                 </div>
-                <div className="mt-1 text-xs text-slate-600">
-                  {program.headCoach.email || 'Email via athletics directory'}
+                <div className="mt-1 text-xs text-slate-600 break-all">
+                  {verifiedCoachEmail || 'Verify via athletics directory'}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-200 bg-white p-3">
@@ -223,11 +311,233 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
                 <div className="mt-0.5 font-semibold text-slate-900">
                   {program.gkCoach?.name || 'Men’s Soccer Coaching Staff'}
                 </div>
-                <div className="mt-1 text-xs text-slate-600">
+                <div className="mt-1 text-xs text-slate-600 break-all">
                   {program.gkCoach?.email || 'Target in ID Camp inquiries'}
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Roster Cap & International Exposure Card */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
+                <Globe2 className="h-4 w-4 text-[#1E3A8A]" />
+                Roster Cap &amp; International Exposure
+              </h3>
+              <div className="flex items-center gap-2">
+                {intelSavedBanner && (
+                  <span className="text-[11px] font-semibold text-emerald-600">
+                    Saved
+                  </span>
+                )}
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                    intlBadgeStyles[intlCap.tone]
+                  }`}
+                >
+                  {intlPct !== null
+                    ? `${intlPct}% Int'l • ${intlCap.shortLabel}`
+                    : 'Unverified'}
+                </span>
+              </div>
+            </div>
+
+            {/* Summary KPI Row */}
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
+                <div className="text-[10px] font-semibold uppercase text-slate-500">
+                  Int&apos;l Players
+                </div>
+                <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  {typeof program.internationalCount === 'number' &&
+                  typeof program.rosterSize === 'number'
+                    ? `${program.internationalCount} / ${program.rosterSize}`
+                    : '—'}
+                </div>
+                <div className="text-[10px] text-slate-500">
+                  {intlPct !== null ? `${intlPct}% of roster` : 'Not entered'}
+                </div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
+                <div className="text-[10px] font-semibold uppercase text-slate-500">
+                  Int&apos;l GKs
+                </div>
+                <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  {typeof program.gkInternationalCount === 'number'
+                    ? program.gkInternationalCount
+                    : '—'}
+                </div>
+                <div className="text-[10px] text-slate-500">On GK depth chart</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
+                <div className="text-[10px] font-semibold uppercase text-slate-500">
+                  Funded GK Spots
+                </div>
+                <div className="mt-0.5 text-sm font-bold text-slate-900">
+                  {typeof program.gkFundedSpots === 'number'
+                    ? program.gkFundedSpots
+                    : 'Not confirmed'}
+                </div>
+                <div className="text-[10px] text-slate-500">Scholarship est.</div>
+              </div>
+              {program.division === 'D1' ? (
+                <div className="rounded-lg bg-blue-50/70 p-2.5 border border-blue-100">
+                  <div className="text-[10px] font-semibold uppercase text-[#1E3A8A]">
+                    28-Player Cap
+                  </div>
+                  <div className="mt-0.5 text-sm font-bold text-[#1E3A8A]">
+                    {program.rosterCap28OptIn === true
+                      ? 'Opt-In (28 Cap)'
+                      : program.rosterCap28OptIn === false
+                      ? 'Non-Opt-In'
+                      : 'Unknown'}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {typeof program.rosterSize === 'number'
+                      ? `Current: ${program.rosterSize}`
+                      : 'D1 post-settlement'}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg bg-slate-50 p-2.5 border border-slate-100">
+                  <div className="text-[10px] font-semibold uppercase text-slate-500">
+                    Total Roster
+                  </div>
+                  <div className="mt-0.5 text-sm font-bold text-slate-900">
+                    {typeof program.rosterSize === 'number'
+                      ? program.rosterSize
+                      : '—'}
+                  </div>
+                  <div className="text-[10px] text-slate-500">
+                    {program.division} varsity count
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Inline Editable Inputs */}
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Total Roster Size
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={80}
+                  value={program.rosterSize ?? ''}
+                  onChange={(e) =>
+                    updateRosterIntel({
+                      rosterSize: parseOptionalNonNegInt(e.target.value),
+                    })
+                  }
+                  placeholder="e.g., 28"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Int&apos;l Players
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={80}
+                  value={program.internationalCount ?? ''}
+                  onChange={(e) =>
+                    updateRosterIntel({
+                      internationalCount: parseOptionalNonNegInt(e.target.value),
+                    })
+                  }
+                  placeholder="e.g., 7"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Int&apos;l GKs
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={program.gkInternationalCount ?? ''}
+                  onChange={(e) =>
+                    updateRosterIntel({
+                      gkInternationalCount: parseOptionalNonNegInt(e.target.value),
+                    })
+                  }
+                  placeholder="e.g., 1"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Funded GK Spots
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10}
+                  value={program.gkFundedSpots ?? ''}
+                  onChange={(e) =>
+                    updateRosterIntel({
+                      gkFundedSpots: parseOptionalNonNegInt(e.target.value),
+                    })
+                  }
+                  placeholder="e.g., 2"
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {program.division === 'D1' && (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600">
+                    D1 28-Player Cap Status
+                  </label>
+                  <select
+                    value={cap28Value}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const parsed: RosterCap28OptIn =
+                        val === 'yes' ? true : val === 'no' ? false : 'unknown';
+                      updateRosterIntel({ rosterCap28OptIn: parsed });
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                  >
+                    <option value="unknown">Unknown</option>
+                    <option value="yes">Opt-In (28 Cap)</option>
+                    <option value="no">Non-Opt-In</option>
+                  </select>
+                </div>
+              )}
+              <div className={program.division === 'D1' ? '' : 'sm:col-span-2'}>
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Roster Intel Notes
+                </label>
+                <input
+                  type="text"
+                  value={program.rosterIntelNotes ?? ''}
+                  onChange={(e) =>
+                    updateRosterIntel({ rosterIntelNotes: e.target.value })
+                  }
+                  placeholder="e.g., 2026 roster count pending confirmation..."
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#1E3A8A] focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 border border-slate-100">
+              Protect College Sports Act 20% international cap passed the Senate
+              with a July 1, 2029 effective date (subject to final
+              enactment/amendment).
+              {program.rosterIntelUpdatedAt
+                ? ` Last updated: ${program.rosterIntelUpdatedAt}.`
+                : ''}
+            </p>
           </div>
 
           {/* Financial Profile */}
@@ -320,7 +630,9 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
                         {camp.campName}
                       </div>
                       <div className="text-slate-500">
-                        {camp.startDate} &bull; {camp.location}
+                        {camp.startDate}
+                        {camp.endDate ? ` to ${camp.endDate}` : ''} &bull;{' '}
+                        {camp.location}
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -343,7 +655,7 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
             </div>
           )}
 
-          {/* Personal Scouting Notes (localStorage) */}
+          {/* Personal Scouting Notes */}
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -351,7 +663,7 @@ export const ProgramDetailDrawer: React.FC<ProgramDetailDrawerProps> = ({
               </h3>
               {savedBanner && (
                 <span className="text-xs font-semibold text-emerald-600">
-                  Saved to localStorage!
+                  Note saved!
                 </span>
               )}
             </div>

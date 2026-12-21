@@ -23,9 +23,9 @@ export const DivisionTabs: React.FC<DivisionTabsProps> = ({
 
   const tabs: { id: DivisionFilter; label: string; count: number; subtitle: string }[] = [
     { id: 'ALL', label: 'All Programs', count: counts.ALL, subtitle: 'PA / NJ / DE / MD / VA / NC / SC' },
-    { id: 'D1', label: 'Division I', count: counts.D1, subtitle: 'June 15 Contact Rule' },
-    { id: 'D2', label: 'Division II', count: counts.D2, subtitle: 'June 15 Contact Rule' },
-    { id: 'D3', label: 'Division III', count: counts.D3, subtitle: 'Open Academic / Recruiting' },
+    { id: 'D1', label: 'Division I', count: counts.D1, subtitle: 'Direct Contact Opens Jun 15, 2027' },
+    { id: 'D2', label: 'Division II', count: counts.D2, subtitle: 'Direct Contact Open Now • Visits Jun 15, 2027' },
+    { id: 'D3', label: 'Division III', count: counts.D3, subtitle: 'Direct Contact Open Now' },
   ];
 
   return (
@@ -36,6 +36,7 @@ export const DivisionTabs: React.FC<DivisionTabsProps> = ({
           <button
             key={tab.id}
             type="button"
+            title={tab.subtitle}
             onClick={() => onSelectDivision(tab.id)}
             className={`group flex items-center gap-2.5 rounded-full px-4 py-2 text-sm font-semibold transition-all shadow-sm ${
               isActive

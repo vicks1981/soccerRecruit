@@ -5,9 +5,12 @@ import {
   Check,
   Send,
   ShieldAlert,
+  ShieldCheck,
+  Info,
   UserCheck,
   ExternalLink,
   CalendarDays,
+  ClipboardCheck,
 } from 'lucide-react';
 import { GK_EMAIL_TEMPLATES } from '../data/emailTemplates';
 import { SoccerProgram } from '../types/program';
@@ -19,6 +22,14 @@ import {
   ShowcaseGame,
   ShowcaseSchedule,
 } from '../types/recruiting';
+import {
+  getComplianceStatus,
+  getLocalIsoDate,
+  resolveOutreachCoachEmail,
+  resolveVerifiedCoachEmail,
+} from '../utils/recruitingLogic';
+
+export { getLocalIsoDate };
 
 interface EmailTemplateModalProps {
   isOpen: boolean;
@@ -34,16 +45,6 @@ interface EmailTemplateModalProps {
   onUpdateShowcaseSchedule: (schedule: ShowcaseSchedule) => void;
   onLogOutreach: (log: OutreachLog) => void;
   onClose: () => void;
-}
-
-const NCAA_CONTACT_CUTOFF = '2027-06-15';
-
-export function getLocalIsoDate(): string {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
 }
 
 export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
@@ -111,8 +112,17 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
     GK_EMAIL_TEMPLATES.find((t) => t.id === selectedTemplateId) ||
     GK_EMAIL_TEMPLATES[0];
 
+  const todayIso = getLocalIsoDate();
+  const compliance = targetProgram
+    ? getComplianceStatus(targetProgram.division, todayIso)
+    : null;
+  const isPreContactRule = compliance ? !compliance.directContactOpen : false;
+  const hasVerifiedEmail = targetProgram
+    ? Boolean(resolveVerifiedCoachEmail(targetProgram))
+    : false;
+
   useEffect(() => {
-    if (!targetProgram || !selectedTemplate) return;
+    if (!targetProgram || !selectedTemplate || !compliance) return;
     const coachLastName =
       targetProgram.headCoach.name.split(' ').slice(-1)[0] ||
       targetProgram.headCoach.name;
@@ -139,6 +149,10 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
       ? matchingCamp.startDate
       : 'this upcoming session';
 
+    const campComplianceLeadIn = !compliance.directContactOpen
+      ? 'As a Class of 2029 prospect, I understand that under NCAA Division I recruiting regulations (prior to June 15, 2027), direct recruiting communications are restricted. However, I am writing to confirm camp logistics:'
+      : `Ahead of registering, I would love to confirm a few goalkeeper clinic details and connect with your ${targetProgram.division} staff regarding the Class of 2029:`;
+
     const applyTokens = (str: string) =>
       str
         .replace(/\[Coach Last Name\]/g, coachLastName)
@@ -146,6 +160,7 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
         .replace(/\[Conference Name\]/g, targetProgram.conference)
         .replace(/\[Camp Name\]/g, campNameToken)
         .replace(/\[Date\]/g, campDateToken)
+        .replace(/\[Camp Compliance Lead-In\]/g, campComplianceLeadIn)
         .replace(/\[Showcase Event Name\]/g, showcaseSchedule.eventName)
         .replace(/\[City, State\]/g, showcaseSchedule.cityState)
         .replace(/\[Location Name\]/g, showcaseSchedule.locationName)
@@ -176,13 +191,8 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
 
     setSubjectLine(applyTokens(selectedTemplate.subject));
     setBodyText(applyTokens(selectedTemplate.body));
-    setCoachEmail(
-      targetProgram.headCoach.email ||
-        `menssoccer@${targetProgram.mensSoccerUrl
-          .replace(/^https?:\/\//, '')
-          .replace(/^www\./, '')
-          .split('/')[0]}`
-    );
+    setCoachEmail(resolveOutreachCoachEmail(targetProgram));
+    setStatusToLog(!compliance.directContactOpen ? 'Pre-Contact Logged' : 'Sent');
   }, [
     targetProgram,
     selectedTemplate,
@@ -190,14 +200,10 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
     showcaseSchedule,
     initialCamp,
     camps,
+    isPreContactRule,
   ]);
 
-  if (!isOpen || !targetProgram) return null;
-
-  const todayIso = getLocalIsoDate();
-  const isPreContactRule =
-    (targetProgram.division === 'D1' || targetProgram.division === 'D2') &&
-    todayIso < NCAA_CONTACT_CUTOFF;
+  if (!isOpen || !targetProgram || !compliance) return null;
 
   const updateGame = (
     gameKey: 'game1' | 'game2' | 'game3',
@@ -231,6 +237,8 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
       status:
         isPreContactRule && statusToLog === 'Sent'
           ? 'Pre-Contact Logged'
+          : !isPreContactRule && statusToLog === 'Pre-Contact Logged'
+          ? 'Sent'
           : statusToLog,
       isPreContactRule,
       subjectLine,
@@ -277,19 +285,49 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
 
         {/* Body */}
         <div className="flex-1 space-y-4 overflow-y-auto p-6">
-          {/* NCAA Auto-Compliance Banner */}
-          {isPreContactRule && (
+          {/* Division-Specific NCAA Auto-Compliance Banner */}
+          {compliance.severity === 'restricted' ? (
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
               <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
               <div>
                 <strong>
-                  Auto-Compliance Tag: Pre-Contact Rule (Logistics / ID Camp Only)
+                  Auto-Compliance Tag: {compliance.outreachTagLabel}
                 </strong>
-                <p className="mt-0.5 text-amber-800">
-                  {targetProgram.schoolName} is an NCAA {targetProgram.division}{' '}
-                  program and today&apos;s date ({todayIso}) is prior to June 15,
-                  2027. This outreach will be automatically logged with the
-                  Pre-Contact compliance badge.
+                <p className="mt-0.5 text-amber-900">
+                  {targetProgram.schoolName} is an NCAA <strong>D1</strong>{' '}
+                  program ({todayIso} is prior to June 15, 2027).{' '}
+                  {compliance.warningCopy}
+                </p>
+                <p className="mt-1 text-[11px] font-medium text-amber-800">
+                  {compliance.visitNote}
+                </p>
+              </div>
+            </div>
+          ) : compliance.severity === 'info' ? (
+            <div className="flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs text-sky-900">
+              <Info className="h-4 w-4 shrink-0 text-sky-600 mt-0.5" />
+              <div>
+                <strong>
+                  Auto-Compliance Tag: {compliance.outreachTagLabel}
+                </strong>
+                <p className="mt-0.5 text-sky-900">
+                  {targetProgram.schoolName} ({targetProgram.division}):{' '}
+                  {compliance.warningCopy} All recruiting-intent templates are
+                  unlocked without pre-contact restriction.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs text-emerald-900">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+              <div>
+                <strong>
+                  Auto-Compliance Tag: {compliance.outreachTagLabel}
+                </strong>
+                <p className="mt-0.5 text-emerald-900">
+                  {targetProgram.schoolName} ({targetProgram.division}):{' '}
+                  {compliance.warningCopy} Recruiting outreach and replies are
+                  open now.
                 </p>
               </div>
             </div>
@@ -529,13 +567,23 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
           {/* ECNL Showcase Schedule Builder */}
           {showShowcaseEditor && (
             <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#1E3A8A]">
                   <CalendarDays className="h-4 w-4" />
                   ECNL Showcase Schedule Builder (Populates All Showcase Emails)
                 </h4>
                 <span className="text-[11px] font-medium text-slate-500">
                   Enter once &bull; auto-fills Games 1–3
+                </span>
+              </div>
+
+              {/* Pre-June 15 D1 Evaluation Reminder */}
+              <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-white/80 px-3 py-2 text-[11px] text-slate-700">
+                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-[#1E3A8A] mt-0.5" />
+                <span>
+                  <strong>Pre-June 15 Tip:</strong> Send schedule + film link{' '}
+                  <strong>10–14 days before showcase</strong>; loop in your club
+                  coach for D1 staff outreach; check D2/D3 coach replies anytime.
                 </span>
               </div>
 
@@ -695,8 +743,17 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
           {/* Recipient & Status */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600">
-                Coach Email Address
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-600">
+                <span>Coach Email Address</span>
+                <span
+                  className={`text-[10px] font-medium ${
+                    hasVerifiedEmail ? 'text-emerald-700' : 'text-amber-700'
+                  }`}
+                >
+                  {hasVerifiedEmail
+                    ? 'Verified on file'
+                    : 'Suggested — confirm on athletics directory'}
+                </span>
               </label>
               <input
                 type="text"
@@ -716,7 +773,9 @@ export const EmailTemplateModal: React.FC<EmailTemplateModalProps> = ({
               >
                 <option value="Sent">Sent</option>
                 <option value="Drafted">Drafted</option>
-                <option value="Pre-Contact Logged">Pre-Contact Logged</option>
+                {isPreContactRule && (
+                  <option value="Pre-Contact Logged">Pre-Contact Logged</option>
+                )}
               </select>
             </div>
           </div>

@@ -224,7 +224,8 @@
     "campUrl": "https://villanovasoccer.com",
     "headCoach": {
       "name": "Mark Fetrow",
-      "title": "Head Coach"
+      "title": "Head Coach",
+      "email": "mark.fetrow@villanova.edu"
     },
     "goalkeepers": [
       {
@@ -830,10 +831,6 @@
         "name": "Matheus Franca",
         "classYear": "SR",
         "hometown": "Newark, NJ"
-      },
-      {
-        "name": "Justin Scavalla",
-        "classYear": "JR"
       },
       {
         "name": "Dante Orellana",
@@ -1871,7 +1868,8 @@
     "rosterUrl": "https://haverfordathletics.com/sports/mens-soccer/roster",
     "headCoach": {
       "name": "Zach Rabacon",
-      "title": "Head Coach"
+      "title": "Head Coach",
+      "email": "msoccer@haverford.edu"
     },
     "goalkeepers": [
       {
@@ -3661,8 +3659,22 @@
         "classYear": "JR"
       },
       {
-        "name": "Masonary Reed",
-        "classYear": "SO"
+        "name": "Miles Dixon",
+        "classYear": "SO",
+        "height": "6'1\"",
+        "hometown": "Richmond, VA"
+      },
+      {
+        "name": "Vikram Couto",
+        "classYear": "SO",
+        "height": "6'1\"",
+        "hometown": "Durham, NC"
+      },
+      {
+        "name": "Olvin Flores",
+        "classYear": "FR",
+        "height": "6'4\"",
+        "hometown": "Woodbridge, VA"
       }
     ],
     "financialProfile": {
@@ -3671,7 +3683,7 @@
       "averageNetPrice": 22000,
       "financialAidNotes": "ODAC D3 power; generous academic merit awards"
     },
-    "classOf2029NeedScore": "High"
+    "classOf2029NeedScore": "Low"
   },
   {
     "id": "roanoke",

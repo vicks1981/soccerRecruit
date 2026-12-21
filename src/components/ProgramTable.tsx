@@ -9,13 +9,22 @@ import {
   MessageSquare,
   Star,
   ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Globe2,
 } from 'lucide-react';
 import { ClassNeedScore, Division, SoccerProgram } from '../types/program';
 import { SortField } from './FilterBar';
+import {
+  classifyInternationalCap,
+  computeInternationalPct,
+  resolveVerifiedCoachEmail,
+} from '../utils/recruitingLogic';
 
 interface ProgramTableProps {
   programs: SoccerProgram[];
   favoriteProgramIds: string[];
+  favoritesOnly: boolean;
   outreachCountsByProgram: Record<string, number>;
   customNotesByProgram: Record<string, string>;
   sortBy: SortField;
@@ -25,6 +34,7 @@ interface ProgramTableProps {
   onToggleFavorite: (programId: string) => void;
   onSelectProgram: (program: SoccerProgram) => void;
   onDraftOutreach: (program: SoccerProgram) => void;
+  onClearFavoritesFilter?: () => void;
 }
 
 const divisionBadgeStyle: Record<Division, string> = {
@@ -40,9 +50,17 @@ const needBadgeStyle: Record<ClassNeedScore, string> = {
   Unverified: 'bg-purple-50 text-purple-700 border-purple-200',
 };
 
+const intlToneStyle = {
+  high: 'bg-rose-50 text-rose-800 border-rose-200',
+  medium: 'bg-amber-50 text-amber-800 border-amber-200',
+  low: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  neutral: 'bg-slate-50 text-slate-500 border-slate-200',
+};
+
 export const ProgramTable: React.FC<ProgramTableProps> = ({
   programs,
   favoriteProgramIds,
+  favoritesOnly,
   outreachCountsByProgram,
   customNotesByProgram,
   sortBy,
@@ -52,8 +70,43 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
   onToggleFavorite,
   onSelectProgram,
   onDraftOutreach,
+  onClearFavoritesFilter,
 }) => {
+  const renderSortIcon = (field: SortField) => {
+    if (sortBy !== field) {
+      return <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />;
+    }
+    return sortAsc ? (
+      <ArrowUp className="h-3.5 w-3.5 text-[#1E3A8A]" />
+    ) : (
+      <ArrowDown className="h-3.5 w-3.5 text-[#1E3A8A]" />
+    );
+  };
+
   if (programs.length === 0) {
+    if (favoritesOnly && favoriteProgramIds.length === 0) {
+      return (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-10 text-center shadow-sm">
+          <Star className="mx-auto h-10 w-10 text-amber-400" />
+          <h3 className="mt-3 text-base font-semibold text-slate-800">
+            No favorite programs starred yet
+          </h3>
+          <p className="mt-1 text-sm text-slate-600">
+            Star programs in the table or drawer to track their ID camps and outreach here.
+          </p>
+          {onClearFavoritesFilter && (
+            <button
+              type="button"
+              onClick={onClearFavoritesFilter}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#1E3A8A] px-4 py-2 text-xs font-semibold text-white hover:bg-blue-900"
+            >
+              Show All Programs
+            </button>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-12 text-center shadow-sm">
         <Shield className="mx-auto h-10 w-10 text-slate-300" />
@@ -61,8 +114,8 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
           No programs match your current filters
         </h3>
         <p className="mt-1 text-sm text-slate-500">
-          Try toggling off the Favorites filter or expanding your Max Net Price, state,
-          or search query.
+          Try toggling off the Favorites filter or expanding your Max Net Price,
+          Int&apos;l Roster Cap, state, or search query.
         </p>
       </div>
     );
@@ -82,11 +135,7 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                     className="inline-flex items-center gap-1 hover:text-slate-900"
                   >
                     <span>School Name &amp; Location</span>
-                    <ArrowUpDown
-                      className={`h-3.5 w-3.5 ${
-                        sortBy === 'schoolName' ? 'text-[#1E3A8A]' : 'text-slate-400'
-                      }`}
-                    />
+                    {renderSortIcon('schoolName')}
                   </button>
                   <button
                     type="button"
@@ -103,9 +152,52 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                   </button>
                 </div>
               </th>
-              <th className="px-3 py-3.5">Division</th>
-              <th className="px-4 py-3.5">Head Coach &amp; GK Coach</th>
-              <th className="px-4 py-3.5">GK Roster Depth</th>
+              <th className="px-3 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => onSortColumn('division')}
+                  className="inline-flex items-center gap-1 hover:text-slate-900"
+                >
+                  <span>Division</span>
+                  {renderSortIcon('division')}
+                </button>
+              </th>
+              <th className="px-4 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => onSortColumn('headCoach')}
+                  className="inline-flex items-center gap-1 hover:text-slate-900"
+                >
+                  <span>Head Coach &amp; GK Coach</span>
+                  {renderSortIcon('headCoach')}
+                </button>
+              </th>
+              <th className="px-4 py-3.5">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onSortColumn('gkDepth')}
+                    className="inline-flex items-center gap-1 hover:text-slate-900"
+                  >
+                    <span>GK Roster Depth</span>
+                    {renderSortIcon('gkDepth')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSortColumn('internationalPct')}
+                    title="Sort by International Roster % (Protect College Sports Act 20% Cap)"
+                    className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold normal-case ${
+                      sortBy === 'internationalPct'
+                        ? 'bg-[#1E3A8A] text-white'
+                        : 'bg-slate-200/70 text-slate-600 hover:bg-slate-200'
+                    }`}
+                  >
+                    <Globe2 className="h-2.5 w-2.5" />
+                    Int&apos;l %{' '}
+                    {sortBy === 'internationalPct' ? (sortAsc ? '↑' : '↓') : ''}
+                  </button>
+                </div>
+              </th>
               <th className="px-3 py-3.5">
                 <button
                   type="button"
@@ -113,11 +205,7 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                   className="inline-flex items-center gap-1 hover:text-slate-900"
                 >
                   <span>2029 Need</span>
-                  <ArrowUpDown
-                    className={`h-3.5 w-3.5 ${
-                      sortBy === 'needScore' ? 'text-[#1E3A8A]' : 'text-slate-400'
-                    }`}
-                  />
+                  {renderSortIcon('needScore')}
                 </button>
               </th>
               <th className="px-4 py-3.5">
@@ -127,11 +215,7 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                   className="inline-flex items-center gap-1 hover:text-slate-900"
                 >
                   <span>Est. Net Price</span>
-                  <ArrowUpDown
-                    className={`h-3.5 w-3.5 ${
-                      sortBy === 'netPrice' ? 'text-[#1E3A8A]' : 'text-slate-400'
-                    }`}
-                  />
+                  {renderSortIcon('netPrice')}
                 </button>
               </th>
               <th className="px-4 py-3.5 text-right">Actions</th>
@@ -148,11 +232,14 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
               ).length;
               const outreachCount = outreachCountsByProgram[program.id] || 0;
               const hasCustomNote = Boolean(customNotesByProgram[program.id]?.trim());
+              const verifiedEmail = resolveVerifiedCoachEmail(program);
+              const intlPct = computeInternationalPct(program);
+              const intlCap = classifyInternationalCap(intlPct);
 
               return (
                 <tr
                   key={program.id}
-                  className={`transition-colors ${
+                  className={`group transition-colors ${
                     isFavorite
                       ? 'bg-amber-50/40 hover:bg-amber-50/70'
                       : 'hover:bg-slate-50/80'
@@ -168,15 +255,24 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                           title={
                             isFavorite
                               ? 'Remove from Top-Choice Favorites'
-                              : 'Add to Top-Choice Favorites'
+                              : 'Star to add to Top-Choice Favorites'
                           }
-                          className="mt-0.5 rounded-md p-1 text-slate-400 transition-colors hover:bg-amber-100/60 hover:text-amber-500"
+                          aria-label={
+                            isFavorite
+                              ? `Unstar ${program.schoolName}`
+                              : `Star ${program.schoolName}`
+                          }
+                          className={`mt-0.5 rounded-md border p-1 transition-all ${
+                            isFavorite
+                              ? 'border-amber-300 bg-amber-100/80 text-amber-500 shadow-xs'
+                              : 'border-slate-200/80 bg-white text-slate-400 group-hover:border-amber-300 group-hover:bg-amber-50 group-hover:text-amber-500'
+                          }`}
                         >
                           <Star
                             className={`h-4 w-4 ${
                               isFavorite
                                 ? 'fill-amber-400 text-amber-500'
-                                : 'text-slate-300 hover:text-amber-400'
+                                : 'text-slate-400 group-hover:text-amber-500'
                             }`}
                           />
                         </button>
@@ -268,20 +364,56 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                     <button
                       type="button"
                       onClick={() => onDraftOutreach(program)}
+                      title={
+                        verifiedEmail
+                          ? `Draft outreach email to ${verifiedEmail}`
+                          : `Draft outreach email for ${program.schoolName}`
+                      }
                       className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-[#1E3A8A] hover:underline"
                     >
                       <Mail className="h-3 w-3" />
-                      {program.headCoach.email || 'Draft Email'}
+                      <span>Draft Email</span>
                     </button>
                   </td>
 
-                  {/* 4. GK Roster Depth */}
+                  {/* 4. GK Roster Depth + Int'l % */}
                   <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
-                      <Users className="h-3.5 w-3.5 text-slate-400" />
-                      <span>
-                        {underclassCount} Under / {upperclassCount} Upper
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-700">
+                      <span className="inline-flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-slate-400" />
+                        <span>
+                          {underclassCount} Under / {upperclassCount} Upper
+                        </span>
                       </span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectProgram(program)}
+                        title={
+                          intlPct !== null
+                            ? `${intlCap.label} — click to edit roster cap & international intel`
+                            : 'International roster % unverified — click to enter in drawer'
+                        }
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors hover:opacity-90 ${
+                          intlToneStyle[intlCap.tone]
+                        }`}
+                      >
+                        <Globe2 className="h-2.5 w-2.5" />
+                        {intlPct !== null ? (
+                          <span>
+                            {Math.round(intlPct)}% Int&apos;l
+                            {typeof program.internationalCount === 'number' &&
+                            typeof program.rosterSize === 'number'
+                              ? ` (${program.internationalCount}/${program.rosterSize})`
+                              : ''}
+                            {typeof program.gkInternationalCount === 'number' &&
+                            program.gkInternationalCount > 0
+                              ? ` • ${program.gkInternationalCount} Int'l GK`
+                              : ''}
+                          </span>
+                        ) : (
+                          <span>Int&apos;l: —</span>
+                        )}
+                      </button>
                     </div>
                     <div className="mt-1 flex flex-wrap gap-1">
                       {program.goalkeepers.map((gk, idx) => (
@@ -315,7 +447,10 @@ export const ProgramTable: React.FC<ProgramTableProps> = ({
                       ${program.financialProfile.averageNetPrice.toLocaleString()}
                       <span className="text-xs font-normal text-slate-500">/yr</span>
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
+                    <div
+                      title={program.financialProfile.financialAidNotes}
+                      className="text-[11px] text-slate-500 truncate max-w-[180px] cursor-help"
+                    >
                       {program.financialProfile.financialAidNotes}
                     </div>
                   </td>

@@ -49,7 +49,7 @@ NCAA ID #: [NCAA ID] | Region: Greater Philadelphia, PA`,
 
 My name is [Player Name], a 2029 Goalkeeper playing ECNL for [Club Name]. I am planning my camp calendar and am very interested in attending the upcoming [Camp Name] on [Date] at [University Name].
 
-As a 2029 prospect, I understand that under NCAA recruiting regulations (prior to June 15, 2027), direct recruiting communications are restricted. However, I am writing to confirm camp logistics:
+[Camp Compliance Lead-In]
 
 1. Will there be dedicated goalkeeper-specific training sessions led by your goalkeeper coaching staff prior to match play?
 2. Are full-match video recordings or high-angle footage provided to campers following the clinic?
